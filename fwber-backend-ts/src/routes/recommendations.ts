@@ -123,6 +123,7 @@ router.get('/', async (req: any, res) => {
       source: 'mixed',
     }));
 
+    logImpressions(userId, results, 'mixed');
     res.json({
       recommendations,
       metadata: {
@@ -195,6 +196,7 @@ router.get('/type/:type', async (req: any, res) => {
         results.sort((a, b) => b.compatibility_score - a.compatibility_score);
     }
 
+    logImpressions(userId, results.slice(0, limit), type);
     res.json({
       recommendations: results.slice(0, limit).map((r: any) => ({
         id: String(r.id),
@@ -229,6 +231,7 @@ router.get('/type/:type', async (req: any, res) => {
  */
 router.get('/trending', async (req: any, res) => {
   try {
+    const userId = BigInt(req.user.id);
     const limit = parseInt(req.query.limit as string) || 5;
 
     // Trending = recently active users with profiles
@@ -280,6 +283,7 @@ router.get('/trending', async (req: any, res) => {
       source: 'trending',
     }));
 
+    logImpressions(userId, results, 'trending');
     res.json({ recommendations, metadata: { total: results.length, types: ['trending'], context: { timeframe: req.query.timeframe || '7d' }, generated_at: new Date().toISOString(), cache_hit: false } });
   } catch (err: any) {
     console.error('[GET /recommendations/trending]', err.message);
@@ -352,6 +356,7 @@ router.get('/feed', async (req: any, res) => {
       };
     });
 
+    logImpressions(userId, items, 'feed');
     res.json({ items, page, per_page: perPage, total: items.length, total_pages: 1 });
   } catch (err: any) {
     console.error('[GET /recommendations/feed]', err.message);
@@ -361,19 +366,195 @@ router.get('/feed', async (req: any, res) => {
 
 /**
  * POST /api/recommendations/feedback
+ *
+ * Persists a real feedback event (parity: a fabricated `feedback_id` is worse
+ * than none — the client cannot correlate it with analytics). Stored on
+ * `telemetry_events` so no schema change is required; the table is indexed on
+ * (event, recorded_at) which is exactly what the analytics rollup needs.
  */
 router.post('/feedback', async (req: any, res) => {
-  res.json({ message: 'Feedback recorded', feedback_id: `fb-${Date.now()}` });
+  try {
+    const userId = BigInt(req.user.id);
+    const { recommendation_id, content_id, action, rating, feedback_text, type } = req.body || {};
+
+    const ALLOWED_ACTIONS = new Set(['click', 'like', 'dislike', 'share', 'ignore']);
+    if (!recommendation_id || typeof recommendation_id !== 'string') {
+      return res.status(400).json({ message: 'recommendation_id is required' });
+    }
+    if (!action || !ALLOWED_ACTIONS.has(action)) {
+      return res.status(400).json({
+        message: `action must be one of: ${[...ALLOWED_ACTIONS].join(', ')}`,
+      });
+    }
+    if (rating !== undefined && (typeof rating !== 'number' || rating < 0 || rating > 5)) {
+      return res.status(400).json({ message: 'rating must be a number between 0 and 5' });
+    }
+
+    const row = await prisma.telemetry_events.create({
+      data: {
+        user_id: userId,
+        event: 'recommendation_feedback',
+        payload: {
+          recommendation_id,
+          content_id: content_id ?? null,
+          action,
+          rating: rating ?? null,
+          feedback_text: feedback_text ?? null,
+          type: type ?? null,
+        },
+      },
+    });
+
+    res.json({ message: 'Feedback recorded', feedback_id: String(row.id) });
+  } catch (error: any) {
+    console.error('[Recommendations] Feedback error:', error.message);
+    res.status(500).json({ message: 'Failed to record feedback' });
+  }
 });
 
 /**
  * GET /api/recommendations/analytics
+ *
+ * Computed from `telemetry_events` for the CALLER only (privacy-first: never
+ * leak other users' behavior). Metrics:
+ *   - total_recommendations: impressions recorded in the window
+ *   - click_through_rate:    clicks / impressions (0 when no impressions yet)
+ *   - user_satisfaction:     mean of 0..5 ratings normalized to 0..1
+ *   - top_performing_types:  types ranked by positive actions (click|like|share)
+ *   - improvement_suggestions: strings derived from the numbers above
  */
 router.get('/analytics', async (req: any, res) => {
-  res.json({ total_recommendations: 0, clicked: 0, matched: 0, dismissed: 0 });
+  try {
+    const userId = BigInt(req.user.id);
+    const timeframe = String(req.query.timeframe || '30d');
+    const window: Record<string, number> = { '24h': 24 * 3600e3, '7d': 7 * 86400e3, '30d': 30 * 86400e3 };
+    const cutoff = window[timeframe] ? new Date(Date.now() - window[timeframe]) : new Date(0);
+
+    const rows = await prisma.telemetry_events.findMany({
+      where: {
+        user_id: userId,
+        event: { in: ['recommendation_feedback', 'recommendation_impression'] },
+        recorded_at: { gte: cutoff },
+      },
+      select: { event: true, payload: true, recorded_at: true },
+      take: 2000,
+    });
+
+    let impressions = 0;
+    let clicks = 0;
+    let positive = 0;
+    let actions = 0;
+    let ratingSum = 0;
+    let ratingCount = 0;
+    const byType = new Map<string, { positive: number; total: number; ignore: number }>();
+
+    for (const row of rows as any[]) {
+      const payload = (row.payload && typeof row.payload === 'object' ? row.payload : {}) as any;
+      const typeKey = String(payload.type || 'unknown');
+      const bucket = byType.get(typeKey) || { positive: 0, total: 0, ignore: 0 };
+
+      if (row.event === 'recommendation_impression') {
+        const n = Number(payload.count) || (Array.isArray(payload.ids) ? payload.ids.length : 1);
+        impressions += n;
+        bucket.total += n;
+        byType.set(typeKey, bucket);
+        continue;
+      }
+
+      // recommendation_feedback
+      actions += 1;
+      bucket.total += 1;
+      const act = String(payload.action || '');
+      if (act === 'click') clicks += 1;
+      if (act === 'click' || act === 'like' || act === 'share') {
+        positive += 1;
+        bucket.positive += 1;
+      }
+      if (act === 'ignore' || act === 'dislike') bucket.ignore += 1;
+      byType.set(typeKey, bucket);
+
+      const r = payload.rating;
+      if (typeof r === 'number' && r >= 0 && r <= 5) {
+        ratingSum += r;
+        ratingCount += 1;
+      }
+    }
+
+    const total_recommendations = impressions > 0 ? impressions : actions;
+    const click_through_rate = impressions > 0 ? Number((clicks / impressions).toFixed(4)) : 0;
+    const user_satisfaction = ratingCount > 0 ? Number((ratingSum / ratingCount / 5).toFixed(4)) : 0;
+
+    const top_performing_types = [...byType.entries()]
+      .filter(([, b]) => b.positive > 0)
+      .sort((a, b) => b[1].positive - a[1].positive)
+      .slice(0, 3)
+      .map(([type]) => type);
+
+    const improvement_suggestions: string[] = [];
+    if (impressions === 0) {
+      improvement_suggestions.push(
+        'Impressions are not recorded yet — click-through rate cannot be measured. Log a recommendation_impression event when serving recs.'
+      );
+    } else if (click_through_rate < 0.05) {
+      improvement_suggestions.push('Click-through rate is under 5% — review ranking relevance.');
+    }
+    if (ratingCount === 0) {
+      improvement_suggestions.push('No satisfaction ratings yet — surface a rating prompt after a click.');
+    } else if (user_satisfaction < 0.5) {
+      improvement_suggestions.push('Average rating is below 2.5/5 — review recommendation quality.');
+    }
+    const ignored = [...byType.values()].reduce((sum, b) => sum + b.ignore, 0);
+    if (actions > 0 && ignored / actions > 0.5) {
+      improvement_suggestions.push('Over half of recorded actions were ignore/dislike — tighten the candidate filter.');
+    }
+    for (const t of top_performing_types) {
+      improvement_suggestions.push(`Lean more into '${t}' recommendations.`);
+    }
+    if (improvement_suggestions.length === 0) {
+      improvement_suggestions.push('No action needed — signals look healthy.');
+    }
+
+    res.json({
+      analytics: {
+        total_recommendations,
+        click_through_rate,
+        user_satisfaction,
+        top_performing_types,
+        improvement_suggestions,
+      },
+      timeframe,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    console.error('[Recommendations] Analytics error:', error.message);
+    res.status(500).json({ message: 'Failed to compute analytics' });
+  }
 });
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
+
+/**
+ * Best-effort impression log so `GET /analytics` can compute a real
+ * click-through rate. Fire-and-forget: a telemetry blip must never break a
+ * recommendation fetch, and we record one row per request (not per rec).
+ */
+function logImpressions(userId: bigint, recs: any[], type: string) {
+  try {
+    const ids = (recs || []).map((r: any) => String(r?.id ?? r?.content?.id ?? '')).filter(Boolean);
+    if (ids.length === 0) return;
+    void prisma.telemetry_events
+      .create({
+        data: {
+          user_id: userId,
+          event: 'recommendation_impression',
+          payload: { count: ids.length, ids, type },
+        },
+      })
+      .catch(() => {});
+  } catch {
+    // never throw from a telemetry side-channel
+  }
+}
 
 function parseJsonArray(val: any): string[] {
   if (Array.isArray(val)) return val;

@@ -108,7 +108,7 @@ export default function MatchModal({ isOpen, onClose, matchedUser, currentUser }
                 onClick={() => router.push('/messages')}
                 className="w-full bg-gradient-to-r from-pink-500 to-red-500 text-white font-bold py-3 px-6 rounded-full shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200"
               >
-                Send a Message
+                Send message
               </button>
 
               <button type="button"
@@ -123,7 +123,7 @@ export default function MatchModal({ isOpen, onClose, matchedUser, currentUser }
                 onClick={onClose}
                 className="w-full bg-muted dark:bg-card text-foreground dark:text-muted-foreground dark:text-foreground font-semibold py-3 px-6 rounded-full hover:bg-muted dark:hover:dark:bg-muted transition-colors"
               >
-                Keep Swiping
+                Keep swiping
               </button>
             </div>
 

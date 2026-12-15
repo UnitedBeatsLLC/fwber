@@ -55,6 +55,28 @@ async function getBlockedPartnerSet(userId: bigint): Promise<Set<string>> {
 }
 
 function serializeMessage(msg: any) {
+  // Unsent (parity §7.6 "unsend"): the row stays for reports/audit, but the
+  // payload is a tombstone — no content, no media.
+  if (msg.is_deleted) {
+    return {
+      id: Number(msg.id),
+      uuid: msg.uuid,
+      sender_id: Number(msg.sender_id),
+      receiver_id: Number(msg.receiver_id),
+      content: 'Message unsent',
+      is_encrypted: false,
+      media_url: null,
+      media_type: null,
+      media_duration: null,
+      message_type: msg.message_type,
+      is_read: msg.is_read,
+      is_deleted: true,
+      deleted_at: msg.deleted_at?.toISOString() ?? null,
+      sent_at: msg.sent_at?.toISOString(),
+      read_at: msg.read_at?.toISOString(),
+      created_at: msg.created_at?.toISOString(),
+    };
+  }
   return {
     id: Number(msg.id),
     uuid: msg.uuid,
@@ -67,6 +89,8 @@ function serializeMessage(msg: any) {
     media_duration: msg.media_duration,
     message_type: msg.message_type,
     is_read: msg.is_read,
+    is_deleted: false,
+    deleted_at: null,
     sent_at: msg.sent_at?.toISOString(),
     read_at: msg.read_at?.toISOString(),
     created_at: msg.created_at?.toISOString(),
@@ -115,11 +139,19 @@ router.get('/', async (req: any, res) => {
               photos: partner?.avatar_url ? [{ "id": 0, "url": partner.avatar_url, "is_private": false, "is_primary": true }] : [],
             },
           },
-        last_message: {
-          content: msg.content,
-          created_at: msg.sent_at?.toISOString(),
-          sender_id: Number(msg.sender_id),
-        },
+        last_message: msg.is_deleted
+          ? {
+              content: 'Message unsent',
+              created_at: msg.sent_at?.toISOString(),
+              sender_id: Number(msg.sender_id),
+              is_deleted: true,
+            }
+          : {
+              content: msg.content,
+              created_at: msg.sent_at?.toISOString(),
+              sender_id: Number(msg.sender_id),
+              is_deleted: false,
+            },
         unread_count: unreadCount,
       });
     }
@@ -248,13 +280,25 @@ router.get('/conversations', async (req: any, res) => {
             photos: profile?.avatar_url ? [{ "id": 0, "url": profile.avatar_url, "is_private": false, "is_primary": true }] : [],
           },
         },
-        last_message: lastMsg ? {
-          content: lastMsg.content,
-          sender_id: Number(lastMsg.sender_id),
-          sent_at: lastMsg.sent_at || lastMsg.created_at || null,
-          created_at: (lastMsg.sent_at || lastMsg.created_at)?.toISOString?.() || null,
-          is_read: lastMsg.is_read,
-        } : null,
+        last_message: lastMsg
+          ? lastMsg.is_deleted
+            ? {
+                content: 'Message unsent',
+                sender_id: Number(lastMsg.sender_id),
+                sent_at: lastMsg.sent_at || lastMsg.created_at || null,
+                created_at: (lastMsg.sent_at || lastMsg.created_at)?.toISOString?.() || null,
+                is_read: lastMsg.is_read,
+                is_deleted: true,
+              }
+            : {
+                content: lastMsg.content,
+                sender_id: Number(lastMsg.sender_id),
+                sent_at: lastMsg.sent_at || lastMsg.created_at || null,
+                created_at: (lastMsg.sent_at || lastMsg.created_at)?.toISOString?.() || null,
+                is_read: lastMsg.is_read,
+                is_deleted: false,
+              }
+          : null,
         match_status: rec.status,
         created_at: rec.createdAt,
       };
@@ -521,6 +565,102 @@ router.post('/', upload.single('media'), async (req: any, res) => {
       });
       return;
     }
+    // First-move window (parity spec rows 52-53): a match with no first
+    // message lapses after 24h. Friend chats are exempt, and any prior
+    // message (including a tombstone) opens the thread forever. Only the
+    // late path pays the extra lookups.
+    const windowMatch = await prisma.matches.findFirst({
+      where: {
+        OR: [
+          { user1_id: userId, user2_id: receiverBigId },
+          { user1_id: receiverBigId, user2_id: userId },
+        ],
+        is_active: true,
+      },
+      select: { id: true, created_at: true },
+    });
+    if (windowMatch?.created_at) {
+      const expiresAt = new Date(windowMatch.created_at).getTime() + 24 * 60 * 60 * 1000;
+      if (Date.now() > expiresAt) {
+        const priorMessage = await prisma.messages.findFirst({
+          where: {
+            OR: [
+              { sender_id: userId, receiver_id: receiverBigId },
+              { sender_id: receiverBigId, receiver_id: userId },
+            ],
+          },
+          select: { id: true },
+        });
+        const friendship = await prisma.friends.findFirst({
+          where: {
+            OR: [
+              { user_id: userId, friend_id: receiverBigId },
+              { user_id: receiverBigId, friend_id: userId },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!priorMessage && !friendship) {
+          res.status(403).json({
+            error: 'Match expired',
+            message: 'This match expired before anyone made the first move.',
+            code: 'match_expired',
+          });
+          return;
+        }
+      }
+    }
+
+    // Opening-move gate (parity §7.6 row 52). In a NEW match thread the woman
+    // messages first: heterosexual male→female first contact is hers. Woman/woman
+    // and non-binary pairs open freely, as do friend chats (not match threads).
+    // Once any message exists between the pair the gate lifts. Fail-open on
+    // missing gender data — never block on a null profile.
+    const senderProfile = await prisma.user_profiles.findFirst({
+      where: { user_id: userId },
+      select: { gender: true },
+    });
+    const receiverProfile = await prisma.user_profiles.findFirst({
+      where: { user_id: receiverBigId },
+      select: { gender: true },
+    });
+    const classifyGender = (g?: string | null): 'male' | 'female' | 'other' | 'unknown' => {
+      if (!g) return 'unknown';
+      const v = g.trim().toLowerCase();
+      if (v === 'male' || v === 'm' || v === 'man') return 'male';
+      if (v === 'female' || v === 'f' || v === 'woman') return 'female';
+      return 'other';
+    };
+    const myGender = classifyGender(senderProfile?.gender);
+    const theirGender = classifyGender(receiverProfile?.gender);
+    if (myGender === 'male' && theirGender === 'female') {
+      const priorMessage = await prisma.messages.findFirst({
+        where: {
+          OR: [
+            { sender_id: userId, receiver_id: receiverBigId },
+            { sender_id: receiverBigId, receiver_id: userId },
+          ],
+        },
+        select: { id: true },
+      });
+      const friendship = await prisma.friends.findFirst({
+        where: {
+          OR: [
+            { user_id: userId, friend_id: receiverBigId },
+            { user_id: receiverBigId, friend_id: userId },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!priorMessage && !friendship) {
+        res.status(403).json({
+          error: 'Opening move required',
+          message: 'She makes the first move',
+          code: 'opening_move_gate',
+        });
+        return;
+      }
+    }
 
     // Handle uploaded media file
     let mediaUrl = null;
@@ -602,6 +742,62 @@ router.post('/', upload.single('media'), async (req: any, res) => {
 // POST /api/messages/:id/react
 router.post('/:id/react', async (req: any, res) => {
   res.json({ success: true });
+});
+
+/**
+ * DELETE /api/messages/message/:messageId - Unsend (parity 7.6).
+ * Soft-delete: the row is kept so reports/audit stay intact; reads surface a
+ * tombstone via serializeMessage. Sender-only. Idempotent.
+ * Static `message` prefix so it cannot collide with GET /:id (partner id).
+ */
+router.delete('/message/:messageId', async (req: any, res) => {
+  try {
+    const userId = BigInt(req.user.id);
+    // Accept either the numeric row id or the uuid (optimistic/websocket rows
+    // only carry uuid until the REST history re-hydrates them).
+    const raw = String(req.params.messageId || '');
+    const numericId = /^\d+$/.test(raw) ? BigInt(raw) : null;
+
+    const msg = await prisma.messages.findFirst({
+      where: {
+        sender_id: userId,
+        OR: [
+          ...(numericId ? [{ id: numericId }] : []),
+          { uuid: raw },
+        ],
+      },
+    });
+    if (!msg) {
+      return res.status(404).json({ message: 'Message not found' });
+    }
+
+    if (!msg.is_deleted) {
+      await prisma.messages.update({
+        where: { id: msg.id },
+        data: {
+          is_deleted: true,
+          deleted_at: new Date(),
+          content: '',
+          media_url: null,
+          media_type: null,
+          media_duration: null,
+          transcription: null,
+          thumbnail_url: null,
+          is_encrypted: false,
+          updated_at: new Date(),
+        },
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Message unsent',
+      unsend: { message_id: Number(msg.id), is_deleted: true },
+    });
+  } catch (error: any) {
+    console.error('[Messages] Unsend error:', error.message);
+    res.status(500).json({ message: 'Failed to unsend' });
+  }
 });
 
 

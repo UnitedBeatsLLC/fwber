@@ -19,11 +19,13 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import AppHeader from "@/components/AppHeader";
 import MatchFilter from "@/components/MatchFilter";
 import Image from "next/image";
+import Link from "next/link";
 import ProfileViewModal from "@/components/ProfileViewModal";
 import UserAvatar from "@/components/UserAvatar";
 import CreateBountyModal from "@/components/CreateBountyModal";
 import BoostButton from "@/components/BoostButton";
 import MatchModal from "@/components/MatchModal";
+import { useParity } from "@/components/ParityProvider";
 import type { Match } from "@/lib/api/matches";
 
 function MatchesPageContent() {
@@ -37,6 +39,10 @@ function MatchesPageContent() {
 	const [isPlaying, setIsPlaying] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const { success, error, ToastContainer } = useToast();
+	// Parity §7.4: match-% / compatibility badges are advanced-only. §7.6: confessional voice too.
+	const { show } = useParity();
+	const showCompatBadges = show("compatibilityMatching");
+	const showIntimacy = show("intimacyTiers");
 
 	const toggleAudio = (e: React.MouseEvent) => {
 		e.stopPropagation();
@@ -133,19 +139,44 @@ function MatchesPageContent() {
 	}
 
 	if (matches.length === 0 || currentIndex >= matches.length) {
+		// Empty deck (filters matched nobody) vs a deck the user swiped through.
+		const sawAnyone = matches.length > 0;
 		return (
 			<>
 				<div className="min-h-screen bg-muted dark:bg-background">
 					<AppHeader />
-					<div className="mx-auto max-w-md px-4 py-8 text-center">
+					<div className="mx-auto max-w-md px-4 py-8">
 						<ToastContainer />
-						<h2 className="mb-4 text-2xl font-bold text-foreground dark:text-foreground">
-							No more matches
-						</h2>
-						<p className="mb-6 text-muted-foreground">
-							Check back later or adjust your filters.
-						</p>
-						<Button onClick={() => fetchMatches()}>Refresh</Button>
+						<div className="text-center">
+							<div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted dark:bg-card">
+								<Compass className="h-7 w-7 text-muted-foreground" />
+							</div>
+							<h2 className="mb-2 text-2xl font-bold text-foreground dark:text-foreground">
+								{sawAnyone
+									? "You've seen everyone for now"
+									: "No one nearby yet"}
+							</h2>
+							<p className="mb-6 text-muted-foreground">
+								{sawAnyone
+									? "New people show up as they join. Refresh, or widen your filters below."
+									: "Try widening your filters below, or check back later."}
+							</p>
+							<div className="mb-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+								<Button onClick={() => fetchMatches()}>Refresh</Button>
+								<Button asChild variant="outline">
+									<Link href="/who-likes-you">
+										<Heart className="mr-2 h-4 w-4" />
+										See who likes you
+									</Link>
+								</Button>
+							</div>
+						</div>
+						<div className="rounded-lg border bg-card p-4 text-left dark:border-border">
+							<p className="mb-3 text-sm font-medium text-foreground dark:text-foreground">
+								Adjust your filters
+							</p>
+							<MatchFilter onFilterChange={handleFilterChange} />
+						</div>
 					</div>
 				</div>
 			</>
@@ -205,7 +236,7 @@ function MatchesPageContent() {
 											Vibe with my voice before we match.
 										</p>
 
-										{currentMatch.voice_intro_url ? (
+										{currentMatch.voice_intro_url && showIntimacy ? (
 											<div className="w-full relative z-20">
 												<audio
 													ref={audioRef}
@@ -227,6 +258,10 @@ function MatchesPageContent() {
 													{isPlaying ? "PAUSE INTRO" : "HEAR MY VOICE"}
 												</button>
 											</div>
+										) : currentMatch.voice_intro_url ? (
+											// intimacyTiers is OFF (parity default): confessional voice is
+											// advanced-only, so hide the player rather than fake a missing intro.
+											null
 										) : (
 											<p className="text-red-400 text-sm">
 												No voice intro available.
@@ -266,7 +301,11 @@ function MatchesPageContent() {
 										</h2>
 										<div className="flex items-center gap-1 dark:text-foreground mb-2">
 											<MapPin className="h-4 w-4" />
-											<span>{currentMatch.distance} miles away</span>
+											<span>
+												{typeof currentMatch.distance === "number"
+													? `${Math.round(currentMatch.distance)} mi away`
+													: "Nearby"}
+											</span>
 										</div>
 									</div>
 									{!isConfessional &&
@@ -289,7 +328,10 @@ function MatchesPageContent() {
 										<div className="mb-3 rounded-2xl border border-white/15 bg-black/25 p-3 backdrop-blur-sm">
 											<div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">
 												<Compass className="h-3.5 w-3.5" />
-												Scene overlap {currentMatch.scene_overlap.score}%
+												Scene overlap
+												{showCompatBadges &&
+													typeof currentMatch.scene_overlap.score === "number" &&
+													` ${currentMatch.scene_overlap.score}%`}
 											</div>
 											{currentMatch.scene_overlap.headline && (
 												<p className="mb-2 text-sm text-white/90">

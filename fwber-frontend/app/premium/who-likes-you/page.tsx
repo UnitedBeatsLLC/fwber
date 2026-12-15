@@ -13,7 +13,8 @@ import { useAuth } from '@/lib/auth-context';
 export default function WhoLikesYouPage() {
   const { user } = useAuth();
   const { data: premiumStatus, isLoading: isLoadingStatus } = usePremiumStatus();
-  const { data: likers, isLoading: isLoadingLikers, refetch: refreshLikers } = useWhoLikesYou();
+  const { data: likesData, isLoading: isLoadingLikers, refetch: refreshLikers } = useWhoLikesYou();
+  const likers = likesData?.users;
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
   if (isLoadingStatus) return <div className="p-8 text-center">Loading...</div>;

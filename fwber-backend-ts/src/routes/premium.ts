@@ -10,9 +10,18 @@ const router = Router();
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 
 // GET /api/premium/who-likes-you - Users who liked current user
+// Parity §7.5 premium unblur: free callers see the count and a locked
+// placeholder (identity redacted server-side); premium callers get the
+// unblurred identity. `is_locked` is authoritative per entry.
 router.get('/who-likes-you', authenticate, async (req: any, res) => {
   const userId = BigInt(req.user.id);
   try {
+    const me = await prisma.users.findUnique({
+      where: { id: userId },
+      select: { tier: true, unlimited_swipes: true },
+    });
+    const isPremium = Boolean(me?.tier && me.tier !== 'free') || Boolean(me?.unlimited_swipes);
+
     // Return people who liked us (match_actions with type 'like' where target is us)
     const likes = await prisma.match_actions.findMany({
       where: {
@@ -41,18 +50,26 @@ router.get('/who-likes-you', authenticate, async (req: any, res) => {
       const u = l.users_match_actions_user_idTousers;
       const p = Array.isArray(u.user_profiles) ? u.user_profiles[0] : u.user_profiles;
       const age = p?.date_of_birth ? Math.floor((Date.now() - new Date(p.date_of_birth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : null;
-      return {
+      const base = {
         id: Number(u.id),
-        name: p?.display_name || u.name,
-        avatar_url: p?.avatar_url || u.avatar_url,
-        bio: p?.bio,
         age,
         action_type: l.action,
         created_at: l.created_at?.toISOString(),
+        is_locked: !isPremium,
+      };
+      if (!isPremium) {
+        // Identity stays server-side until the subscriber unblurs.
+        return { ...base, name: null, avatar_url: null, bio: null, gender: null };
+      }
+      return {
+        ...base,
+        name: p?.display_name || u.name,
+        avatar_url: p?.avatar_url || u.avatar_url,
+        bio: p?.bio,
         gender: p?.gender || null,
       };
     });
-    res.json({ users, total: users.length });
+    res.json({ users, total: users.length, is_premium: isPremium });
   } catch (error: any) {
     console.error('[Premium] Who-likes-you error:', error.message);
     res.status(500).json({ error: 'Failed to fetch likes' });

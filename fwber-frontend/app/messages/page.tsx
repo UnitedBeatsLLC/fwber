@@ -10,6 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { getConversations, type Conversation } from "@/lib/api/messages";
+import { matchWindow } from "@/lib/match-window";
 import { getPublicProfile } from "@/lib/api/profile";
 import { api } from "@/lib/api/client";
 import ReportModal from "@/components/ReportModal";
@@ -453,9 +454,24 @@ export default function MessagesPage() {
 													</p>
 													<p className="text-sm text-muted-foreground truncate">
 														{conversation.last_message?.content ||
-															"No messages yet"}
+															(() => {
+																const w = matchWindow({
+																	createdAt: conversation.created_at,
+																	hasMessages: Boolean(conversation.last_message),
+																});
+																return w.label ?? "No messages yet";
+															})()}
 													</p>
 												</div>
+												{conversation.last_message &&
+													conversation.last_message.is_read === false &&
+													conversation.last_message.sender_id !== user?.id && (
+														<span
+															className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-500"
+															aria-label="Unread messages"
+															title="Unread messages"
+														/>
+													)}
 												{conversation.last_message && (
 													<div className="text-xs text-muted-foreground">
 														{formatMessageTime(
@@ -475,6 +491,10 @@ export default function MessagesPage() {
 									<ErrorBoundary>
 										<RealTimeChat
 										recipientId={String(selectedConversation.other_user?.id)}
+										matchExpired={matchWindow({
+											createdAt: selectedConversation.created_at,
+											hasMessages: Boolean(selectedConversation.last_message),
+										}).state === "expired"}
 										recipientName={
 											selectedConversation.other_user?.profile?.display_name ||
 											"User"
@@ -485,6 +505,9 @@ export default function MessagesPage() {
 										}
 										recipientEmotion={
 											selectedConversation.other_user?.profile?.current_emotion
+										}
+										theirGender={
+											selectedConversation.other_user?.profile?.gender
 										}
 										className="h-full"
 										onVideoCall={() => setIsVideoCallOpen(true)}

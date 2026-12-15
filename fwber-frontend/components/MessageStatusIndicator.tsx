@@ -49,7 +49,7 @@ export function MessageStatusIndicator({
       case 'delivered':
         return 'Delivered';
       case 'read':
-        return 'Read';
+        return 'Seen';
       case 'failed':
         return 'Failed to send';
       default:
@@ -134,17 +134,22 @@ export function MessageMetadata({
   timestamp, 
   status,
   isOwnMessage = false,
-  className = '' 
+  className = '',
+  actions
 }: { 
   timestamp: string | number | Date;
   status?: MessageStatus;
   isOwnMessage?: boolean;
   className?: string;
+  actions?: React.ReactNode;
 }) {
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <MessageTimestamp timestamp={timestamp} />
-      {isOwnMessage && status && <MessageStatusIndicator status={status} />}
+      {isOwnMessage && status && (
+        <MessageStatusIndicator status={status} showText={status === 'read'} />
+      )}
+      {actions}
     </div>
   );
 }

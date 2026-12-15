@@ -5,10 +5,11 @@ import Image from 'next/image';
 import { getAvatarUrl } from '@/lib/utils/avatar';
 import { useAuth } from '@/lib/auth-context'
 import ProtectedRoute from '@/components/ProtectedRoute'
-import { getMutualMatches, type Match } from '@/lib/api/matches'
+import { getMutualMatches, unmatchMatch, type Match } from '@/lib/api/matches'
 import { RelationshipTier } from '@/lib/relationshipTiers'
 import RelationshipTierBadge from '@/components/RelationshipTierBadge'
-import { MessageCircle, Heart, Calendar, MapPin, Search } from 'lucide-react'
+import { useConfirmDialog } from '@/components/ConfirmDialog'
+import { MessageCircle, Heart, Calendar, MapPin, Search, UserMinus } from 'lucide-react'
 import Link from 'next/link'
 
 interface MatchWithTierData extends Match {
@@ -28,6 +29,8 @@ export default function MatchesDashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | RelationshipTier>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [unmatchingId, setUnmatchingId] = useState<number | null>(null)
+  const { confirmAction, ConfirmDialog } = useConfirmDialog()
 
   const loadMatches = useCallback(async () => {
     if (!token) return
@@ -76,6 +79,28 @@ export default function MatchesDashboardPage() {
       (match.profile?.display_name?.toLowerCase().includes(searchQuery.toLowerCase()))
     return matchesFilter && matchesSearch
   })
+
+  const handleUnmatch = (match: MatchWithTierData) => {
+    if (match.matchId == null) return
+    const name = match.profile?.display_name || 'this person'
+    confirmAction({
+      title: 'Unmatch?',
+      message: `Remove your match with ${name}. They will disappear from your matches. You can match again later if you both like each other.`,
+      confirmLabel: 'Unmatch',
+      variant: 'destructive',
+      onConfirm: async () => {
+        try {
+          setUnmatchingId(match.matchId!)
+          await unmatchMatch(match.matchId!)
+          setMatches(prev => prev.filter(m => m.matchId !== match.matchId))
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Failed to unmatch')
+        } finally {
+          setUnmatchingId(null)
+        }
+      },
+    })
+  }
 
   const getTierCounts = () => {
     const counts = {
@@ -326,6 +351,18 @@ export default function MatchesDashboardPage() {
                       >
                         View Profile
                       </Link>
+                      {match.matchId != null && (
+                        <button
+                          type="button"
+                          onClick={() => handleUnmatch(match)}
+                          disabled={unmatchingId === match.matchId}
+                          aria-label={`Unmatch ${match.profile?.display_name || 'match'}`}
+                          className="bg-muted dark:bg-card text-red-600 dark:text-red-400 px-3 py-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors text-sm font-medium disabled:opacity-50"
+                          title="Unmatch"
+                        >
+                          <UserMinus className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -333,6 +370,7 @@ export default function MatchesDashboardPage() {
             </div>
           )}
         </main>
+        {ConfirmDialog}
       </div>
     </ProtectedRoute>
   )

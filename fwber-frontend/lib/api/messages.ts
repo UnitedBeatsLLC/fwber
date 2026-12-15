@@ -25,6 +25,9 @@ export interface Message {
 	updated_at: string;
 	is_read?: boolean;
 	read_at?: string;
+	/** Unsent (parity §7.6): content/media stripped server-side. */
+	is_deleted?: boolean;
+	deleted_at?: string | null;
 }
 
 export interface Conversation {
@@ -33,6 +36,10 @@ export interface Conversation {
 	user2_id: number;
 	created_at: string;
 	updated_at: string;
+	/** First-move window (parity rows 52-53). Match threads with no messages only. */
+	expires_at?: string | null;
+	is_expired?: boolean;
+	first_move_window_ms?: number | null;
 	last_message?: Message;
 	other_user?: {
 		id: number;
@@ -40,6 +47,8 @@ export interface Conversation {
 		profile?: {
 			display_name: string | null;
 			age: number | null;
+			/** Partner gender (opening-move gate, parity §7.6 row 52). */
+			gender?: string | null;
 			current_emotion?: string | null;
 			photos?: Array<{
 				id: number;
@@ -153,4 +162,20 @@ export async function getUnreadCount(token: string): Promise<number> {
 		headers: { Authorization: `Bearer ${token}` },
 	});
 	return data.unread_count || data.count || 0;
+}
+
+export interface UnsendResponse {
+	success: boolean;
+	message: string;
+	unsend: { message_id: number; is_deleted: true };
+}
+
+/**
+ * Unsend one of your own DMs (parity §7.6). Soft-deletes server-side.
+ * Takes the message id (not the uuid).
+ */
+export async function unsendMessage(token: string, messageId: number): Promise<UnsendResponse> {
+	return api.delete<UnsendResponse>(`/messages/message/${messageId}`, {
+		headers: { Authorization: `Bearer ${token}` },
+	});
 }

@@ -55,11 +55,30 @@ export const useInitiatePurchase = () => {
   });
 };
 
+export interface WhoLikesEntry {
+  id: number;
+  name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  age: number | null;
+  action_type: string;
+  created_at: string | null;
+  gender: string | null;
+  /** Server-authoritative: true until premium unblur (parity §7.5). */
+  is_locked: boolean;
+}
+
+export interface WhoLikesYouResponse {
+  users: WhoLikesEntry[];
+  total: number;
+  is_premium: boolean;
+}
+
 export const useWhoLikesYou = () => {
-  return useQuery({
+  return useQuery<WhoLikesYouResponse>({
     queryKey: ['who-likes-you'],
     queryFn: async () => {
-      return await api.get<any[]>('/premium/who-likes-you');
+      return await api.get<WhoLikesYouResponse>('/premium/who-likes-you');
     },
     retry: false,
   });

@@ -21,37 +21,82 @@ export default function ProximityFeed() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
+  // Geolocation denial is its own state: the feed is location-based, so a
+  // denied prompt needs a real recovery affordance, not a dead-end error.
+  const [geoError, setGeoError] = useState<{
+    code: 'permission' | 'unavailable' | 'timeout' | 'unsupported';
+    message: string;
+  } | null>(null);
   const [newArtifactContent, setNewArtifactContent] = useState('');
   const [isPosting, setIsPosting] = useState(false);
   const [expandedCommentsId, setExpandedCommentsId] = useState<number | null>(null);
 
-  // Get user location
-  useEffect(() => {
+  // Get user location. Re-callable so the denial card's "Try again" can re-prompt.
+  const requestLocation = useCallback(() => {
     // Dev/Test bypass
     if (typeof window !== 'undefined' && localStorage.getItem('mock_geo')) {
+      setGeoError(null);
       setLocation({ lat: 40.7128, lng: -74.0060 });
       return;
     }
 
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setLocation({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-          });
-        },
-        (err) => {
-          console.error("Error getting location:", err);
-          setError("Could not get your location. Please enable location services.");
-          setIsLoading(false);
-        }
-      );
-    } else {
-      setError("Geolocation is not supported by this browser.");
+    if (!navigator.geolocation) {
+      setGeoError({
+        code: 'unsupported',
+        message: 'Geolocation is not supported by this browser.',
+      });
       setIsLoading(false);
+      return;
     }
+
+    setGeoError(null);
+    setIsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setGeoError(null);
+        setLocation({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        });
+      },
+      (err) => {
+        console.error("Error getting location:", err);
+        // err.code: 1 PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT
+        const code =
+          err.code === 1 ? 'permission' as const
+          : err.code === 3 ? 'timeout' as const
+          : 'unavailable' as const;
+        const message =
+          code === 'permission'
+            ? 'Location is blocked for this site, so Local Pulse cannot show what is nearby.'
+            : code === 'timeout'
+            ? 'Timed out waiting for a location fix.'
+            : 'Your device could not determine a location right now.';
+        setGeoError({ code, message });
+        setIsLoading(false);
+      }
+    );
   }, []);
+
+  useEffect(() => {
+    requestLocation();
+  }, [requestLocation]);
+
+  // Fallback when the browser prompt is denied: the location the member already
+  // saved on their profile. 0/0 is the placeholder the mock profile ships with,
+  // not a real coordinate, so treat it as unset.
+  const profileLat = user?.locationLatitude;
+  const profileLng = user?.locationLongitude;
+  const profileLocation =
+    profileLat != null && profileLng != null && !(profileLat === 0 && profileLng === 0)
+      ? { lat: profileLat, lng: profileLng }
+      : null;
+
+  const useProfileLocation = () => {
+    if (!profileLocation) return;
+    setGeoError(null);
+    setLocation(profileLocation);
+  };
 
   const loadFeed = useCallback(async () => {
     if (!token || !location) return;
@@ -158,6 +203,51 @@ export default function ProximityFeed() {
       alert("Failed to leave room.");
     }
   };
+
+  if (geoError) {
+    return (
+      <div className="p-8 text-center rounded-lg border bg-card dark:border-border">
+        <MapPin className="h-10 w-10 mx-auto mb-2 text-muted-foreground" />
+        <h2 className="mb-2 text-lg font-semibold text-foreground dark:text-foreground">
+          {geoError.code === 'unsupported'
+            ? 'Location unavailable'
+            : geoError.code === 'permission'
+            ? 'Location is blocked'
+            : 'Location unavailable'}
+        </h2>
+        <p className="mx-auto mb-6 max-w-md text-sm text-muted-foreground">
+          {geoError.message} Local Pulse shows posts and rooms within 5 km of you.
+        </p>
+        <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+          {geoError.code === 'permission' ? (
+            <p className="text-xs text-muted-foreground">
+              Allow location for this site from your browser address-bar icon, then try again.
+            </p>
+          ) : null}
+          {profileLocation ? (
+            <button
+              type="button"
+              onClick={useProfileLocation}
+              className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm text-background hover:opacity-90"
+            >
+              <User className="h-4 w-4" />
+              Use my profile location
+            </button>
+          ) : null}
+          {geoError.code !== 'unsupported' ? (
+            <button
+              type="button"
+              onClick={requestLocation}
+              className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm text-foreground hover:bg-muted"
+            >
+              <MapPin className="h-4 w-4" />
+              Try again
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (

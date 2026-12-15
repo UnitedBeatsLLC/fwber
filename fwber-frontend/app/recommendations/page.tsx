@@ -33,8 +33,10 @@ import {
   useContentRecommendations,
   useMixedRecommendations,
   useRecommendationCache,
+  useRecommendationMetrics,
 } from '@/lib/hooks/use-recommendations';
 import type { FeedItem, Recommendation, TrendingContent } from '@/lib/api/recommendations';
+import { RecommendationInsights } from '@/components/RecommendationInsights';
 import { api } from '@/lib/api/client';
 
 type RecommendationTab =
@@ -67,6 +69,13 @@ export default function RecommendationsPage() {
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const { clearCache, refreshRecommendations } = useRecommendationCache();
   const feedbackMutation = useRecommendationFeedback();
+  const {
+    analytics: recommendationAnalytics,
+    timeframe: metricsTimeframe,
+    generatedAt: metricsGeneratedAt,
+    isLoading: isLoadingMetrics,
+    error: metricsError,
+  } = useRecommendationMetrics();
 
   useEffect(() => {
     if (!navigator.geolocation || !isAuthenticated) {
@@ -144,7 +153,8 @@ export default function RecommendationsPage() {
     recommendationId: string,
     action: 'click' | 'like' | 'dislike' | 'share' | 'ignore',
     contentId: string,
-    rating?: number
+    rating?: number,
+    type?: string
   ) => {
     try {
       if (action === 'like' || action === 'dislike') {
@@ -159,6 +169,7 @@ export default function RecommendationsPage() {
         action,
         content_id: contentId,
         rating,
+        type,
       });
       if (action === 'like' || action === 'dislike') {
         refreshRecommendations();
@@ -337,7 +348,7 @@ export default function RecommendationsPage() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => handleRecommendationAction(recommendation.id, 'like', contentId, 5)}
+              onClick={() => handleRecommendationAction(recommendation.id, 'like', contentId, 5, recommendation.type)}
             >
               Like
             </Button>
@@ -345,7 +356,7 @@ export default function RecommendationsPage() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => handleRecommendationAction(recommendation.id, 'dislike', contentId, 1)}
+              onClick={() => handleRecommendationAction(recommendation.id, 'dislike', contentId, 1, recommendation.type)}
             >
               Pass
             </Button>
@@ -353,7 +364,7 @@ export default function RecommendationsPage() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => handleRecommendationAction(recommendation.id, 'share', contentId)}
+              onClick={() => handleRecommendationAction(recommendation.id, 'share', contentId, undefined, recommendation.type)}
             >
               Share
             </Button>
@@ -523,6 +534,13 @@ export default function RecommendationsPage() {
             </CardContent>
           </Card>
 
+          <RecommendationInsights
+            analytics={recommendationAnalytics}
+            isLoading={isLoadingMetrics}
+            error={metricsError}
+            timeframe={metricsTimeframe}
+            generatedAt={metricsGeneratedAt}
+          />
           <div className="flex flex-wrap gap-3">
             {TAB_CONFIG.map((tab) => {
               const Icon = tab.icon;

@@ -216,6 +216,48 @@ export async function updateMessageStatus(
 }
 
 /**
+ * Soft-delete (unsend) one of the local cached messages (parity 7.6).
+ * Mirrors the server tombstone so reloads from IndexedDB stay blank.
+ */
+export async function markMessageUnsent(messageId: string): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+
+    const request = store.get(messageId);
+
+    await new Promise<void>((resolve, reject) => {
+      request.onsuccess = () => {
+        const message = request.result;
+        if (message) {
+          message.is_deleted = true;
+          message.deleted_at = new Date().toISOString();
+          if (message.message && typeof message.message === 'object') {
+            message.message.content = '';
+          }
+          message.content = '';
+          message.media_url = undefined;
+          message.media_type = undefined;
+          message.thumbnail_url = undefined;
+
+          const updateRequest = store.put(message);
+          updateRequest.onsuccess = () => resolve();
+          updateRequest.onerror = () => reject(updateRequest.error);
+        } else {
+          resolve();
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+
+    db.close();
+  } catch (error) {
+    console.error('Error marking message unsent:', error);
+  }
+}
+
+/**
  * Delete old messages beyond retention period
  */
 async function cleanupOldMessages(db: IDBDatabase, conversationId: string): Promise<void> {

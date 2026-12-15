@@ -244,14 +244,16 @@ export function useMixedRecommendations(params?: {
  * Hook for getting recommendation performance metrics
  */
 export function useRecommendationMetrics() {
-  const { data: analytics } = useRecommendationAnalytics({
+  const { data, isLoading, error } = useRecommendationAnalytics({
     timeframe: '7d',
     enabled: true,
   });
-  
+
   return {
-    analytics,
-    isLoading: !analytics,
-    error: null,
+    analytics: data?.analytics,
+    timeframe: data?.timeframe,
+    generatedAt: data?.generated_at,
+    isLoading,
+    error,
   };
 }

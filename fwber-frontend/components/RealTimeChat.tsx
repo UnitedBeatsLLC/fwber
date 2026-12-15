@@ -12,6 +12,9 @@ import {
 } from "@/lib/hooks/use-websocket";
 import { useAuth } from "@/lib/auth-context";
 import { MessageMetadata } from "@/components/MessageStatusIndicator";
+import { unsendMessage } from "@/lib/api/messages";
+import { markMessageUnsent } from "@/lib/messageStorage";
+import { MESSAGING_COPY } from "@/lib/messaging-copy";
 import {
 	PresenceIndicator,
 	PresenceStatus,
@@ -38,6 +41,7 @@ import {
 	MessageSquareQuote,
 	Star,
 	Zap,
+	Trash2,
 } from "lucide-react";
 import { useTranslation } from "@/lib/hooks/use-translation";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -54,6 +58,12 @@ import { v4 as uuidv4 } from "uuid";
 import TipButton from "@/components/tipping/TipButton";
 import { ConversationCoach } from "@/components/chat/ConversationCoach";
 import { TierUnlockGuide } from "@/components/chat/TierUnlockGuide";
+import GifPicker from "@/components/GifPicker";
+import { useParity } from "@/components/ParityProvider";
+import {
+	composerPlaceholder,
+	openingMoveState,
+} from "@/lib/messaging-copy";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -69,6 +79,9 @@ interface RealTimeChatProps {
 	recipientName?: string;
 	recipientAvatar?: string;
 	recipientEmotion?: any;
+	theirGender?: string | null;
+	/** First-move window lapsed (parity row 53): composer is gone, not merely gated. */
+	matchExpired?: boolean;
 	className?: string;
 	onVideoCall?: () => void;
 	onProfileView?: () => void;
@@ -177,6 +190,8 @@ export default function RealTimeChat({
 	recipientName = "User",
 	recipientAvatar,
 	recipientEmotion,
+	theirGender,
+	matchExpired = false,
 	className = "",
 	onVideoCall,
 	onProfileView,
@@ -195,13 +210,19 @@ export default function RealTimeChat({
 	const [showSafetyMenu, setShowSafetyMenu] = useState(false);
 	const [selectedFile, setSelectedFile] = useState<File | null>(null);
 	const [isSending, setIsSending] = useState(false);
+	const [showGifPicker, setShowGifPicker] = useState(false);
+	const [unsendBusyId, setUnsendBusyId] = useState<string | number | null>(null);
+	const [unsentIds, setUnsentIds] = useState<Set<string>>(() => new Set());
 
 	const messagesEndRef = useRef<HTMLDivElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
-	const { user } = useAuth();
+	const { user, token } = useAuth();
 	const { showSuccess, showError } = useToast();
 	const { encrypt, isReady: isE2EReady } = useE2EEncryption();
+	const { show: showParity } = useParity();
+	const showIntimacy = showParity("intimacyTiers");
+	const showE2EBadge = isE2EReady && showIntimacy;
 	const router = useRouter();
 
 	const {
@@ -215,6 +236,12 @@ export default function RealTimeChat({
 	} = useWebSocketChat(recipientId);
 
 	const [activeNudge, setActiveNudge] = useState<any>(null);
+	const openingMove = openingMoveState({
+		myGender: user?.gender,
+		theirGender,
+		hasMessages: (messages || []).length > 0,
+		superiorMode: showParity("noRejectionModel"),
+	});
 
 	useEffect(() => {
 		if (currentNudges && currentNudges.length > 0) {
@@ -405,6 +432,35 @@ export default function RealTimeChat({
 		}
 	};
 
+	// Unsend (parity §7.6): soft-delete on the server; tombstone both sides.
+	const handleUnsend = async (msg: any) => {
+		if (!token || unsendBusyId != null) return;
+		const rawId = msg.id ?? msg.uuid ?? msg.message_id;
+		if (rawId == null || rawId === '') return;
+		const key = String(rawId);
+		if (typeof window !== 'undefined') {
+			const ok = window.confirm(`Unsend this message? It becomes \"${MESSAGING_COPY.unsent}\" for both of you.`);
+			if (!ok) return;
+		}
+		setUnsendBusyId(key);
+		try {
+			await unsendMessage(token, Number(rawId));
+			setUnsentIds(prev => {
+				const next = new Set(prev);
+				next.add(key);
+				if (msg.id != null) next.add(String(msg.id));
+				if (msg.uuid != null) next.add(String(msg.uuid));
+				if (msg.message_id != null) next.add(String(msg.message_id));
+				return next;
+			});
+			await markMessageUnsent(String(msg.message_id ?? rawId)).catch(() => {});
+		} catch (err) {
+			console.error('Failed to unsend message:', err);
+		} finally {
+			setUnsendBusyId(null);
+		}
+	};
+
 	const handleReaction = async (messageId: string, emoji: string) => {
 		try {
 			await api.post(`/messages/${messageId}/react`, { emoji });
@@ -446,7 +502,7 @@ export default function RealTimeChat({
 					<div>
 						<h3 className="text-white font-semibold flex items-center gap-2 hover:underline">
 							{recipientName}
-							{isE2EReady && (
+							{showE2EBadge && (
 								<span title="End-to-End Encrypted">
 									<Lock className="w-3 h-3 text-green-400" />
 								</span>
@@ -676,7 +732,7 @@ export default function RealTimeChat({
 				{((messages || []) as ChatMessage[]).length === 0 ? (
 					<div className="text-center text-muted-foreground py-8">
 						<p>No messages yet. Start a conversation!</p>
-						{isE2EReady && (
+						{showE2EBadge && (
 							<p className="text-xs text-green-500 mt-2 flex items-center justify-center gap-1">
 								<Lock className="w-3 h-3" /> Messages are end-to-end encrypted
 							</p>
@@ -688,6 +744,8 @@ export default function RealTimeChat({
 						const content = msg.message?.content || msg.content || "";
 						const messageType = msg.message_type || msg.message?.type || "text";
 						const mediaUrl = msg.media_url;
+						const msgId = String(msg.id ?? msg.uuid ?? msg.message_id ?? index);
+						const isDeleted = Boolean(msg.is_deleted) || unsentIds.has(msgId);
 
 						return (
 							<div
@@ -701,7 +759,14 @@ export default function RealTimeChat({
 											: "dark:bg-muted text-white"
 									}`}
 								>
-									{mediaUrl && (
+									{isDeleted ? (
+										<div className="flex items-center gap-2 text-sm italic opacity-70">
+											<Trash2 className="w-4 h-4 flex-shrink-0" />
+											<span>{MESSAGING_COPY.unsent}</span>
+										</div>
+									) : null}
+
+									{!isDeleted && mediaUrl && (
 										<div className="mb-2">
 											{messageType === "image" ? (
 												<Image
@@ -768,7 +833,7 @@ export default function RealTimeChat({
 										</div>
 									)}
 
-									{!mediaUrl && messageType === "text" && (
+									{!isDeleted && !mediaUrl && messageType === "text" && (
 										<EncryptedMessageContent
 											content={content}
 											senderId={parseInt(msg.from_user_id || "0")}
@@ -776,7 +841,7 @@ export default function RealTimeChat({
 										/>
 									)}
 
-									{mediaUrl && content && (
+									{!isDeleted && mediaUrl && content && (
 										<p className="text-sm mt-1">{content}</p>
 									)}
 
@@ -785,9 +850,23 @@ export default function RealTimeChat({
 										status={msg.status}
 										isOwnMessage={isOwnMessage}
 										className="mt-1"
+										actions={
+											isOwnMessage && !isDeleted ? (
+												<button
+													type="button"
+													onClick={() => handleUnsend(msg)}
+													disabled={unsendBusyId != null}
+													className="text-xs text-white/50 hover:text-red-300 disabled:opacity-50 transition-colors"
+													aria-label="Unsend message"
+												>
+													{unsendBusyId === msgId ? "Unsending…" : "Unsend"}
+												</button>
+											) : undefined
+										}
 									/>
 								</div>
 
+								{!isDeleted && (
 								<div className="flex gap-1 mt-1 opacity-0 hover:opacity-100 transition-opacity">
 									<button type="button"
 										onClick={() =>
@@ -826,6 +905,7 @@ export default function RealTimeChat({
 										<Laugh className="w-3 h-3 text-muted-foreground hover:text-yellow-400" />
 									</button>
 								</div>
+								)}
 
 								{Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
 									<div className="flex gap-1 mt-1 -translate-y-2 translate-x-2">
@@ -880,10 +960,47 @@ export default function RealTimeChat({
 					</div>
 				)}
 
+				{matchExpired ? (
+					<div className="relative flex items-center justify-center px-4 py-3 rounded-lg border border-white/10 bg-black/20">
+						<div className="text-center">
+							<p className="text-sm text-white/90">{MESSAGING_COPY.matchExpired}</p>
+							<p className="text-xs text-white/50 mt-0.5">{MESSAGING_COPY.matchExpiredHint}</p>
+						</div>
+					</div>
+				) : openingMove === "waiting-for-her" ? (
+					<div className="relative flex items-center justify-center px-4 py-3 rounded-lg border border-white/10 bg-black/20">
+						<div className="text-center">
+							<p className="text-sm text-white/90">{MESSAGING_COPY.sheMessagesFirst}</p>
+							<p className="text-xs text-white/50 mt-0.5">{MESSAGING_COPY.sheMessagesFirstHint}</p>
+						</div>
+					</div>
+				) : (
 				<form
 					onSubmit={handleSendMessage}
-					className="flex space-x-2 items-center"
+					className="relative flex space-x-2 items-center"
 				>
+					{showGifPicker && (
+						<GifPicker
+							onPick={(file) => {
+								setSelectedFile(file);
+								setShowGifPicker(false);
+							}}
+							onClose={() => setShowGifPicker(false)}
+						/>
+					)}
+					<button
+						type="button"
+						onClick={() => setShowGifPicker((v) => !v)}
+						className={`p-2 rounded-full transition-colors ${
+							showGifPicker
+								? "text-white bg-red-600"
+								: "text-muted-foreground hover:text-white hover:dark:bg-muted"
+						}`}
+						title="GIF"
+						aria-label="Send a GIF"
+					>
+						<span className="text-xs font-bold">GIF</span>
+					</button>
 					<button
 						type="button"
 						onClick={() => fileInputRef.current?.click()}
@@ -914,9 +1031,12 @@ export default function RealTimeChat({
 									value={message}
 									onChange={handleMessageChange}
 									placeholder={
-										isE2EReady
-											? "Type an encrypted message..."
-											: "Type a message..."
+										openingMove === "make-the-first-move"
+											? MESSAGING_COPY.makeTheFirstMove
+											: composerPlaceholder({
+												hasMessages: (messages || []).length > 0,
+												encrypted: showE2EBadge,
+											})
 									}
 									className="w-full dark:bg-muted text-white px-4 py-2 pr-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50"
 									disabled={isSending}
@@ -946,6 +1066,7 @@ export default function RealTimeChat({
 						</>
 					)}
 				</form>
+				)}
 			</div>
 
 			<GiftShopModal

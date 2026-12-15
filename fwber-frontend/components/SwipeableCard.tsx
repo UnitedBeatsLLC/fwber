@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Heart, X, Star, Mic2, Play, Pause, MapPin } from 'lucide-react'
+import { useParity } from '@/components/ParityProvider'
 
 interface SwipeableCardProps {
   user: {
@@ -31,6 +32,10 @@ export default function SwipeableCard({ user, onSwipe, onAction }: SwipeableCard
   const [startPos, setStartPos] = useState({ x: 0, y: 0 })
   const [currentPos, setCurrentPos] = useState({ x: 0, y: 0 })
   const [rotation, setRotation] = useState(0)
+  // Parity §7.4: match-% badge is advanced-only. §7.6: confessional voice is advanced-only.
+  const { show } = useParity()
+  const showCompatBadge = show('compatibilityMatching')
+  const showIntimacy = show('intimacyTiers')
 
   const toggleAudio = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -173,7 +178,7 @@ export default function SwipeableCard({ user, onSwipe, onAction }: SwipeableCard
                     </p>
                 </div>
 
-                {user.voice_intro_url && (
+                {user.voice_intro_url && showIntimacy && (
                     <div className="w-full pt-4">
                         <audio ref={audioRef} src={user.voice_intro_url} onEnded={() => setIsPlaying(false)} className="hidden" />
                         <button type="button"
@@ -217,7 +222,7 @@ export default function SwipeableCard({ user, onSwipe, onAction }: SwipeableCard
                 {user.distance !== undefined && (
                     <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
                         <MapPin className="w-3.5 h-3.5" />
-                        {user.distance.toFixed(1)} miles away
+                        {Math.round(user.distance)} mi away
                     </p>
                 )}
             </div>
@@ -249,6 +254,7 @@ export default function SwipeableCard({ user, onSwipe, onAction }: SwipeableCard
                     // have sent both 0-100 scores and raw floats; rounding +
                     // clamping keeps the fill from rendering empty (or >100%)
                     // behind the percentage badge.
+                    if (!showCompatBadge) return null;
                     const compat = Math.max(0, Math.min(100, Math.round(Number(user.compatibility_score) || 0)));
                     return compat > 0 ? (
                     <div>

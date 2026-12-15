@@ -279,6 +279,33 @@ router.post('/action', authenticate, async (req: any, res) => {
 });
 
 /**
+ * First-move window (parity spec rows 52-53): a fresh match has 24h to
+ * produce its first message or it lapses. Mirrors
+ * fwber-frontend/lib/match-window.ts — keep the rule identical.
+ *
+ * Friend chats have no first-move window. A thread with any message is open.
+ * A missing/unparseable created_at fails OPEN — never expire on missing data.
+ *
+ * "Extend match" is deliberately not modelled here: without a real extend
+ * endpoint an Extend affordance would be a lie, and paid extends are T3 billing.
+ */
+const MATCH_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function firstMoveWindow(entry: { relationship_type?: string; created_at?: string | null; last_message?: unknown }) {
+  const closed = { expires_at: null, is_expired: false, first_move_window_ms: null };
+  if (entry.relationship_type !== 'match') return closed;
+  if (entry.last_message) return closed;
+  const createdMs = entry.created_at ? Date.parse(entry.created_at) : NaN;
+  if (!Number.isFinite(createdMs)) return closed;
+  const expiresAt = createdMs + MATCH_WINDOW_MS;
+  const msRemaining = expiresAt - Date.now();
+  return {
+    expires_at: new Date(expiresAt).toISOString(),
+    is_expired: msRemaining <= 0,
+    first_move_window_ms: Math.max(0, msRemaining),
+  };
+}
+/**
  * GET /api/matches/established - Get mutual/established matches AND accepted friends
  * GET /api/matches/accepted - Alias for established
  *
@@ -497,7 +524,7 @@ router.get(['/established', '/accepted'], authenticate, async (req: any, res) =>
     );
 
     const data = entries
-      .map(([, entry]) => entry)
+      .map(([, entry]) => ({ ...entry, ...firstMoveWindow(entry) }))
       .sort((a, b) => {
         const aTime = new Date(a.last_message_at || a.created_at || 0).getTime();
         const bTime = new Date(b.last_message_at || b.created_at || 0).getTime();
@@ -558,6 +585,58 @@ router.get('/history', authenticate, async (req: any, res) => {
   } catch (error: any) {
     console.error('[Matches] Error fetching history:', error.message);
     res.json({ data: [] });
+  }
+});
+
+/**
+ * DELETE /api/matches/:matchId - Unmatch (parity §7.5).
+ * Soft-deletes the match: is_active=false + status=rejected. The row is kept so
+ * history/feedback/insights stay intact; only the active relationship is torn down.
+ * Either party may unmatch. Idempotent: unmatching an already-inactive match is a no-op success.
+ */
+router.delete('/:matchId', authenticate, async (req: any, res) => {
+  try {
+    const userId = BigInt(req.user.id);
+    const matchId = BigInt(req.params.matchId);
+
+    const match = await prisma.matches.findFirst({
+      where: {
+        id: matchId,
+        OR: [{ user1_id: userId }, { user2_id: userId }],
+      },
+    });
+
+    if (!match) {
+      return res.status(404).json({ message: 'Match not found' });
+    }
+
+    const otherUserId = (match.user1_id.toString() === userId.toString()
+      ? match.user2_id
+      : match.user1_id
+    ).toString();
+
+    if (match.is_active) {
+      await prisma.matches.update({
+        where: { id: matchId },
+        data: {
+          is_active: false,
+          status: 'rejected',
+          updated_at: new Date(),
+        },
+      });
+    }
+
+    res.json({
+      message: 'Match removed',
+      unmatch: {
+        match_id: Number(match.id),
+        other_user_id: Number(otherUserId),
+        is_active: false,
+      },
+    });
+  } catch (error: any) {
+    console.error('[Matches] Error unmatching:', error.message);
+    res.status(500).json({ message: 'Failed to unmatch' });
   }
 });
 

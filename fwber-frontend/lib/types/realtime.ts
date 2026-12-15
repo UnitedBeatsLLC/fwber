@@ -59,6 +59,11 @@ export interface ChatMessage {
     is_encrypted?: boolean;
     transcription?: string;
     reactions?: Array<{ emoji: string; user_id: string; user_name: string }>;
+    /** Server row uuid — used to unsend before the REST id is hydrated. */
+    uuid?: string;
+    /** Soft-delete tombstone (parity §7.6 "unsend"). */
+    is_deleted?: boolean;
+    deleted_at?: string | null;
 }
 
 export interface TypingIndicator {

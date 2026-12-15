@@ -6,6 +6,8 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import { PremiumUpgradeModal } from '@/components/PremiumUpgradeModal';
 import { usePremiumStatus } from '@/lib/hooks/use-premium';
 import { Check, Star, Zap, Eye, MapPin, Ghost } from 'lucide-react';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 
 export default function PremiumPage() {
   const { user } = useAuth();
@@ -93,7 +95,15 @@ export default function PremiumPage() {
             </div>
             <div className="py-8 px-6 text-center bg-muted dark:bg-background lg:flex-shrink-0 lg:flex lg:flex-col lg:justify-center lg:p-12">
               {isPremium ? (
-                <div className="text-2xl font-bold text-green-600">Premium Active</div>
+                <div className="space-y-4">
+                  <div className="text-2xl font-bold text-green-600">Premium Active</div>
+                  <p className="text-sm text-muted-foreground">
+                    Your Gold membership is active.
+                  </p>
+                  <Button asChild variant="outline" className="w-full">
+                    <Link href="/subscription">Manage subscription</Link>
+                  </Button>
+                </div>
               ) : (
                 <>
                   <p className="text-lg leading-6 font-medium text-foreground dark:text-foreground">

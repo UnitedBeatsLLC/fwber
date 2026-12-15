@@ -28,6 +28,8 @@ export interface SceneOverlap {
 
 export interface Match {
   id: number;
+  /** Matches-table row id (unmatch target). `id` stays the other user's id. */
+  matchId?: number;
   name: string;
   email: string | null;
   avatarUrl: string | null;
@@ -160,9 +162,13 @@ export async function getMutualMatches(): Promise<Match[]> {
   return conversations.map((c: any) => {
     const otherUser = c.other_user;
     const profile = otherUser.profile || {};
+    // Friend rows get synthetic ids offset by 1e9 (see GET /established); only
+    // real matches rows are valid unmatch targets.
+    const isMatchRow = c.relationship_type === 'match';
 
     return {
       id: otherUser.id, // Use User ID as the ID for consistency with getMatches
+      matchId: isMatchRow && typeof c.id === 'number' ? c.id : undefined,
       name: profile.display_name || otherUser.name,
       email: otherUser.email,
       avatarUrl: profile.avatar_url,
@@ -219,6 +225,23 @@ export interface DateFeedbackResponse {
 
 export async function submitDateFeedback(matchId: number, data: DateFeedbackRequest): Promise<DateFeedbackResponse> {
   return api.post<DateFeedbackResponse>(`/matches/${matchId}/feedback`, data);
+}
+
+export interface UnmatchResponse {
+  message: string;
+  unmatch: {
+    match_id: number;
+    other_user_id: number;
+    is_active: false;
+  };
+}
+
+/**
+ * Unmatch (parity §7.5). Soft-deletes the matches row server-side.
+ * Takes the matches-table row id (`Match.matchId`), not the other user's id.
+ */
+export async function unmatchMatch(matchId: number): Promise<UnmatchResponse> {
+  return api.delete<UnmatchResponse>(`/matches/${matchId}`);
 }
 
 export async function checkDateFeedback(matchId: number): Promise<DateFeedbackResponse> {

@@ -100,6 +100,8 @@ export interface RecommendationFeedback {
   content_id: string;
   rating?: number;
   feedback_text?: string;
+  /** Recommendation flavor ('content' | 'collaborative' | 'ai' | 'location' | 'trending' | 'feed') — used for the analytics top-types rollup. */
+  type?: string;
 }
 
 export interface RecommendationAnalytics {
@@ -192,7 +194,8 @@ export async function submitRecommendationFeedback(
 }
 
 /**
- * Get recommendation analytics (admin only)
+ * Get recommendation analytics (caller-scoped: the route reports the
+ * authenticated user's own numbers, not an admin rollup).
  */
 export async function getRecommendationAnalytics(params?: {
   timeframe?: string;

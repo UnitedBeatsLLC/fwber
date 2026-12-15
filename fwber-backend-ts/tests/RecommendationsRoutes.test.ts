@@ -16,13 +16,13 @@
  *   - every scoring bonus term and its cap (the numeric contract)
  *   - the 7-day `last_seen_at` window behind /trending
  *
- * TWO DOCUMENTED DEFECTS, pinned rather than papered over (see TODO.md):
- *   1. `POST /feedback` and `GET /analytics` are stubs. /feedback returns a
- *      fabricated `fb-<timestamp>` id and persists nothing, so a client that says
- *      "thanks, recorded" has recorded nothing. /analytics is hardcoded zero.
- *   2. Every error path answers HTTP 200 with an empty `recommendations` array, so
+ * ONE DOCUMENTED DEFECT, pinned rather than papered over (see TODO.md):
+ *   1. Every error path answers HTTP 200 with an empty `recommendations` array, so
  *      a real backend failure is byte-identical to "no matches" — invisible to
  *      monitoring and to the user. Asserted as-is so any change is deliberate.
+ * (The `POST /feedback` + `GET /analytics` stubs are FIXED: feedback now
+ * persists to `telemetry_events` and analytics computes real numbers. Those
+ * contracts are pinned below.)
  *
  * ESM MOCKING GOTCHA (this drove the file's shape):
  *   `jest.mock` does NOT take effect under this repo's ESM setup. Static imports
@@ -44,12 +44,18 @@ const m: Record<string, MockFn> = {
   matchesFindMany: jest.fn(),
   profileFindFirst: jest.fn(),
   usersFindMany: jest.fn(),
+  telemetryCreate: jest.fn(),
+  telemetryFindMany: jest.fn(),
 };
 
 const mockPrisma = {
   matches: { findMany: m.matchesFindMany },
   user_profiles: { findFirst: m.profileFindFirst },
   users: { findMany: m.usersFindMany },
+  telemetry_events: {
+    create: m.telemetryCreate,
+    findMany: m.telemetryFindMany,
+  },
 };
 
 jest.unstable_mockModule('../src/lib/prisma.js', () => ({ default: mockPrisma }));
@@ -438,32 +444,145 @@ describe('GET /api/recommendations/feed', () => {
   });
 });
 
-describe('POST /api/recommendations/feedback (DOCUMENTED STUB)', () => {
-  it('reports success and returns a feedback id without persisting anything', async () => {
-    const before = m.usersFindMany.mock.calls.length;
+describe('POST /api/recommendations/feedback (FIXED: persists a real event)', () => {
+  it('persists to telemetry_events and returns the REAL row id, not a fabricated one', async () => {
+    m.telemetryCreate.mockResolvedValue({ id: 4242n } as any);
 
-    const res = await request(app).post('/api/recommendations/feedback').send({ recommendation_id: '10', action: 'like' });
+    const res = await request(app)
+      .post('/api/recommendations/feedback')
+      .send({ recommendation_id: '10', content_id: '10', action: 'like', rating: 4, type: 'content' });
 
     expect(res.status).toBe(200);
     expect(res.body.message).toBe('Feedback recorded');
-    expect(res.body.feedback_id).toMatch(/^fb-\d+$/);
-    // Nothing is written and nothing is read — the "record" is a fabrication.
-    expect(m.usersFindMany.mock.calls.length).toBe(before);
+    // Real persisted id (stringified BigInt) — NOT `fb-<timestamp>`.
+    expect(res.body.feedback_id).toBe('4242');
+
+    expect(m.telemetryCreate).toHaveBeenCalledTimes(1);
+    const args = m.telemetryCreate.mock.calls[0][0] as any;
+    expect(args.data.event).toBe('recommendation_feedback');
+    expect(Number(args.data.user_id)).toBe(1);
+    expect(args.data.payload).toMatchObject({
+      recommendation_id: '10',
+      content_id: '10',
+      action: 'like',
+      rating: 4,
+      type: 'content',
+    });
   });
 
-  it('accepts an empty body without validation (also unrecorded)', async () => {
-    const res = await request(app).post('/api/recommendations/feedback').send({});
-    expect(res.status).toBe(200);
+  it('400s when recommendation_id is missing', async () => {
+    const res = await request(app).post('/api/recommendations/feedback').send({ action: 'like' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/recommendation_id/i);
+    expect(m.telemetryCreate).not.toHaveBeenCalled();
+  });
+
+  it('400s on an unknown action (whitelist, not free text)', async () => {
+    const res = await request(app)
+      .post('/api/recommendations/feedback')
+      .send({ recommendation_id: '10', action: 'explode' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/action/i);
+    expect(m.telemetryCreate).not.toHaveBeenCalled();
+  });
+
+  it('400s on an out-of-range rating', async () => {
+    const res = await request(app)
+      .post('/api/recommendations/feedback')
+      .send({ recommendation_id: '10', action: 'like', rating: 9 });
+    expect(res.status).toBe(400);
+    expect(m.telemetryCreate).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 when the write throws', async () => {
+    m.telemetryCreate.mockRejectedValue(new Error('db down') as any);
+    const res = await request(app)
+      .post('/api/recommendations/feedback')
+      .send({ recommendation_id: '10', action: 'click' });
+    expect(res.status).toBe(500);
   });
 });
 
-describe('GET /api/recommendations/analytics (DOCUMENTED STUB)', () => {
-  it('returns hardcoded zeros and touches no datastore', async () => {
+describe('GET /api/recommendations/analytics (FIXED: computed, caller-scoped)', () => {
+  const feedbackRow = (action: string, payload: any = {}) => ({
+    event: 'recommendation_feedback',
+    payload: { action, type: 'content', ...payload },
+    recorded_at: new Date(),
+  });
+
+  it('returns the nested RecommendationAnalyticsResponse shape', async () => {
+    m.telemetryFindMany.mockResolvedValue([
+      { event: 'recommendation_impression', payload: { count: 10, ids: ['1', '2'], type: 'content' }, recorded_at: new Date() },
+      feedbackRow('click'),
+      feedbackRow('click'),
+      feedbackRow('ignore'),
+    ] as any);
+
     const res = await call('/analytics');
 
-    expect(res.body).toEqual({ total_recommendations: 0, clicked: 0, matched: 0, dismissed: 0 });
-    expect(m.usersFindMany).not.toHaveBeenCalled();
-    expect(m.matchesFindMany).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(res.body.timeframe).toBe('30d');
+    expect(typeof res.body.generated_at).toBe('string');
+    const a = res.body.analytics;
+    expect(a.total_recommendations).toBe(10);
+    expect(a.click_through_rate).toBe(0.2); // 2 clicks / 10 impressions
+    expect(Array.isArray(a.top_performing_types)).toBe(true);
+    expect(Array.isArray(a.improvement_suggestions)).toBe(true);
+    expect(a.improvement_suggestions.length).toBeGreaterThan(0);
+  });
+
+  it('scopes the query to the CALLER and the requested timeframe', async () => {
+    m.telemetryFindMany.mockResolvedValue([] as any);
+
+    await call('/analytics?timeframe=24h');
+
+    const where = (m.telemetryFindMany.mock.calls[0][0] as any).where;
+    expect(Number(where.user_id)).toBe(1);
+    expect(where.event.in).toEqual(['recommendation_feedback', 'recommendation_impression']);
+    expect(where.recorded_at.gte).toBeInstanceOf(Date);
+    // 24h window is ~now, not epoch.
+    expect(where.recorded_at.gte.getTime()).toBeGreaterThan(Date.now() - 25 * 3600e3);
+  });
+
+  it('reports click_through_rate 0 (and says why) when no impressions exist', async () => {
+    m.telemetryFindMany.mockResolvedValue([feedbackRow('click'), feedbackRow('like')] as any);
+
+    const res = await call('/analytics');
+
+    expect(res.body.analytics.click_through_rate).toBe(0);
+    expect(res.body.analytics.improvement_suggestions.join(' ')).toMatch(/impression/i);
+  });
+
+  it('averages ratings into user_satisfaction on a 0..1 scale', async () => {
+    m.telemetryFindMany.mockResolvedValue([
+      feedbackRow('like', { rating: 5 }),
+      feedbackRow('like', { rating: 4 }),
+    ] as any);
+
+    const res = await call('/analytics');
+
+    // mean(5,4)=4.5 -> 4.5/5 = 0.9
+    expect(res.body.analytics.user_satisfaction).toBe(0.9);
+  });
+
+  it('ranks top_performing_types by positive actions', async () => {
+    m.telemetryFindMany.mockResolvedValue([
+      feedbackRow('click', { type: 'ai' }),
+      feedbackRow('click', { type: 'ai' }),
+      feedbackRow('share', { type: 'ai' }),
+      feedbackRow('ignore', { type: 'location' }),
+      feedbackRow('click', { type: 'location' }),
+    ] as any);
+
+    const res = await call('/analytics');
+
+    expect(res.body.analytics.top_performing_types[0]).toBe('ai');
+  });
+
+  it('returns 500 when the rollup query throws', async () => {
+    m.telemetryFindMany.mockRejectedValue(new Error('db down') as any);
+    const res = await call('/analytics');
+    expect(res.status).toBe(500);
   });
 });
 

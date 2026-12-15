@@ -255,4 +255,60 @@ describe('Matches Routes', () => {
       expect(res.body.has_met_in_person).toBe(true);
     });
   });
+
+  describe('DELETE /api/matches/:matchId (unmatch, parity §7.5)', () => {
+    it('returns 404 when the caller is not a participant', async () => {
+      mockFindFirst.mockResolvedValue(null as any);
+
+      const handler = getHandler('delete', '/:matchId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { matchId: '99' } }, res);
+
+      expect(res.statusCode).toBe(404);
+      expect(res.body.message).toMatch(/not found/i);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('soft-deletes the match (is_active=false + status=rejected) and keeps the row', async () => {
+      mockFindFirst.mockResolvedValue({ id: 5, user1_id: 42n, user2_id: 7n, is_active: true } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getHandler('delete', '/:matchId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { matchId: '5' } }, res);
+
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 5n },
+        data: expect.objectContaining({ is_active: false, status: 'rejected' }),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.body.unmatch).toMatchObject({
+        match_id: 5,
+        other_user_id: 7,
+        is_active: false,
+      });
+    });
+
+    it('is idempotent — unmatching an already-inactive match is a no-op success', async () => {
+      mockFindFirst.mockResolvedValue({ id: 5, user1_id: 42n, user2_id: 7n, is_active: false } as any);
+
+      const handler = getHandler('delete', '/:matchId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { matchId: '5' } }, res);
+
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(res.statusCode).toBe(200);
+      expect(res.body.unmatch.is_active).toBe(false);
+    });
+
+    it('returns 500 on a DB throw', async () => {
+      mockFindFirst.mockRejectedValue(new Error('db down') as any);
+
+      const handler = getHandler('delete', '/:matchId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { matchId: '5' } }, res);
+
+      expect(res.statusCode).toBe(500);
+    });
+  });
 });

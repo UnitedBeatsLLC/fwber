@@ -24,12 +24,30 @@ import { jest } from '@jest/globals';
 
 const mockUpdateMany = jest.fn();
 const mockFindMany = jest.fn();
+const mockFindFirst = jest.fn();
+const mockUpdate = jest.fn();
+const mockCreate = jest.fn();
 const mockGenerateText = jest.fn();
+const mockProfileFindFirst = jest.fn();
+const mockFriendFindFirst = jest.fn();
+const mockMatchFindFirst = jest.fn();
 
 const mockPrisma = {
   messages: {
     updateMany: mockUpdateMany,
     findMany: mockFindMany,
+    findFirst: mockFindFirst,
+    update: mockUpdate,
+    create: mockCreate,
+  },
+  user_profiles: {
+    findFirst: mockProfileFindFirst,
+  },
+  friends: {
+    findFirst: mockFriendFindFirst,
+  },
+  matches: {
+    findFirst: mockMatchFindFirst,
   },
 };
 
@@ -79,6 +97,22 @@ function getHandler(method: string, path: string): Handler {
           if (res.body !== null) return;
         }
       };
+    }
+  }
+  throw new Error(`Route ${method.toUpperCase()} ${path} not found`);
+}
+
+/**
+ * Return ONLY the core route handler (last in the stack), skipping middleware
+ * like multer (`upload.single`) that expects a real Express `next` and a
+ * multipart stream. Tests that use this seed `req.user` themselves.
+ */
+function getCoreHandler(method: string, path: string): Handler {
+  const stack = (messagesRouter as any).stack || [];
+  for (const layer of stack) {
+    if (layer.route && layer.route.path === path && layer.route.methods[method]) {
+      const handlers = layer.route.stack.map((s: any) => s.handle);
+      return handlers[handlers.length - 1];
     }
   }
   throw new Error(`Route ${method.toUpperCase()} ${path} not found`);
@@ -197,6 +231,360 @@ describe('Messages Routes', () => {
 
       expect(res.body.translated).toBe('Hola');
       expect(res.body.original).toBe('Hello');
+    });
+  });
+
+  describe('DELETE /api/messages/message/:messageId (unsend, parity §7.6)', () => {
+    it('soft-deletes a sent message: keeps the row, blanks content/media', async () => {
+      mockFindFirst.mockResolvedValue({
+        id: 55n,
+        sender_id: 42n,
+        is_deleted: false,
+        content: 'hello',
+        media_url: '/uploads/a.png',
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getHandler('delete', '/message/:messageId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { messageId: '55' } }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.message).toBe('Message unsent');
+      expect(res.body.unsend).toEqual({ message_id: 55, is_deleted: true });
+
+      // Soft-delete, NOT a row delete: the update must keep the row and blank
+      // the payload so reports/audit survive.
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      const args = mockUpdate.mock.calls[0][0] as any;
+      expect(args.where).toEqual({ id: 55n });
+      expect(args.data.is_deleted).toBe(true);
+      expect(args.data.deleted_at).toBeInstanceOf(Date);
+      expect(args.data.content).toBe('');
+      expect(args.data.media_url).toBeNull();
+      expect(args.data.media_type).toBeNull();
+    });
+
+    it('404s when the caller is not the sender (ownership boundary)', async () => {
+      // findFirst is scoped to sender_id, so a foreign row simply misses.
+      mockFindFirst.mockResolvedValue(null as any);
+
+      const handler = getHandler('delete', '/message/:messageId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { messageId: '55' } }, res);
+
+      expect(res.statusCode).toBe(404);
+      expect(res.body.message).toMatch(/not found/i);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('is idempotent: already-unsent rows skip the write and still 200', async () => {
+      mockFindFirst.mockResolvedValue({ id: 55n, sender_id: 42n, is_deleted: true } as any);
+
+      const handler = getHandler('delete', '/message/:messageId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { messageId: '55' } }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('accepts the uuid as well as the numeric row id', async () => {
+      mockFindFirst.mockResolvedValue({ id: 55n, sender_id: 42n, is_deleted: false } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getHandler('delete', '/message/:messageId');
+      const res = makeRes();
+      await handler(
+        { user: { id: 42 }, params: { messageId: '9f1c2e3a-uuid-token' } },
+        res
+      );
+
+      expect(res.statusCode).toBe(200);
+      const where = (mockFindFirst.mock.calls[0][0] as any).where;
+      // Non-numeric param must not be parsed as an id; it matches on uuid.
+      expect(where.OR).toEqual([{ uuid: '9f1c2e3a-uuid-token' }]);
+    });
+
+    it('returns 500 on a DB throw', async () => {
+      mockFindFirst.mockRejectedValue(new Error('db down') as any);
+
+      const handler = getHandler('delete', '/message/:messageId');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, params: { messageId: '55' } }, res);
+
+      expect(res.statusCode).toBe(500);
+    });
+  });
+
+  describe('POST /api/messages opening-move gate (parity §7.6 row 52)', () => {
+    const sendBody = { receiver_id: '7', content: 'hi' };
+
+    function seedGenders(myGender: string | null, theirGender: string | null) {
+      mockProfileFindFirst.mockImplementation(async (args: any) => {
+        const uid = args?.where?.user_id;
+        if (uid === 42n) return { gender: myGender } as any;
+        return { gender: theirGender } as any;
+      });
+      mockFindFirst.mockResolvedValue(null as any); // no prior message
+      mockFriendFindFirst.mockResolvedValue(null as any); // not friends
+      mockMatchFindFirst.mockResolvedValue(null as any); // no match row = no first-move window
+    }
+
+    it('403s a heterosexual male trying to send the first message', async () => {
+      seedGenders('male', 'female');
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(403);
+      expect(res.body).toEqual({
+        error: 'Opening move required',
+        message: 'She makes the first move',
+        code: 'opening_move_gate',
+      });
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it('lets her make the first move (female -> male, empty thread)', async () => {
+      seedGenders('female', 'male');
+      mockCreate.mockResolvedValue({
+        id: 1n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('lifts the gate once any message already exists between the pair', async () => {
+      seedGenders('male', 'female');
+      mockFindFirst.mockResolvedValue({ id: 9n } as any); // prior message
+      mockCreate.mockResolvedValue({
+        id: 2n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('never gates friend chats (friendship is not a match thread)', async () => {
+      seedGenders('male', 'female');
+      mockFriendFindFirst.mockResolvedValue({ id: 3n } as any);
+      mockCreate.mockResolvedValue({
+        id: 3n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('same-gender pairs open freely (male -> male)', async () => {
+      seedGenders('male', 'male');
+      mockCreate.mockResolvedValue({
+        id: 4n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('non-binary and unknown genders fail open (never blocks on missing data)', async () => {
+      seedGenders('non-binary', 'female');
+      mockCreate.mockResolvedValue({
+        id: 5n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+
+      jest.clearAllMocks();
+      seedGenders(null, 'female');
+      mockCreate.mockResolvedValue({
+        id: 6n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const res2 = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res2);
+      expect(res2.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /api/messages first-move window (parity §7.6 row 53)', () => {
+    const sendBody = { receiver_id: '7', content: 'hi' };
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    function seedWindow(match: any) {
+      mockMatchFindFirst.mockResolvedValue(match as any);
+      mockFindFirst.mockResolvedValue(null as any); // no prior message
+      mockFriendFindFirst.mockResolvedValue(null as any); // not friends
+      mockProfileFindFirst.mockResolvedValue({ gender: 'female' } as any);
+    }
+
+    it('403s a send into a match whose 24h first-move window has lapsed', async () => {
+      seedWindow({ id: 11n, created_at: new Date(Date.now() - DAY_MS - 1000) });
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(403);
+      expect(res.body).toEqual({
+        error: 'Match expired',
+        message: 'This match expired before anyone made the first move.',
+        code: 'match_expired',
+      });
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it('lets a send through while the window is still open', async () => {
+      seedWindow({ id: 12n, created_at: new Date(Date.now() - 1000) });
+      mockCreate.mockResolvedValue({
+        id: 20n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('never expires a match that already has a message (any message opens the thread)', async () => {
+      seedWindow({ id: 13n, created_at: new Date(Date.now() - 10 * DAY_MS) });
+      mockFindFirst.mockResolvedValue({ id: 99n } as any); // prior message
+      mockCreate.mockResolvedValue({
+        id: 21n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('never expires friend chats (they have no first-move window)', async () => {
+      seedWindow({ id: 14n, created_at: new Date(Date.now() - 10 * DAY_MS) });
+      mockFriendFindFirst.mockResolvedValue({ id: 3n } as any); // accepted friends
+      mockCreate.mockResolvedValue({
+        id: 22n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
+    });
+
+    it('fails OPEN when the match has no usable created_at', async () => {
+      seedWindow({ id: 15n, created_at: null });
+      mockCreate.mockResolvedValue({
+        id: 23n,
+        sender_id: 42n,
+        receiver_id: 7n,
+        content: 'hi',
+        sent_at: new Date(),
+        created_at: new Date(),
+        is_read: false,
+      } as any);
+      mockUpdate.mockResolvedValue({} as any);
+
+      const handler = getCoreHandler('post', '/');
+      const res = makeRes();
+      await handler({ user: { id: 42 }, body: sendBody }, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockCreate).toHaveBeenCalled();
     });
   });
 });
