@@ -4,6 +4,17 @@ import prisma from '../lib/prisma.js';
 
 const router = Router();
 
+// GET /api/safety — router root. Every route in this file is individually
+// gated with `authenticate`, but the router had no root handler, so a bare
+// GET /api/safety fell through to the /api catch-all in index.ts and
+// answered anonymous callers `200 []` — while sibling routers with a gated
+// root (matches, wallet) answer 401. Gate the root the same way; the `[]`
+// payload preserves the response authenticated clients already received
+// from the catch-all.
+router.get('/', authenticate, async (_req: any, res) => {
+  return res.json([]);
+});
+
 // GET /api/safety/walk/active — get active safe walk session
 router.get('/walk/active', authenticate, async (req: any, res) => {
   try {
