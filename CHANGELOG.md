@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.3.146] - 2026-12-17
+
+### Fixed
+- **API root auth gate** - bare `GET /api/safety` and `GET /api/payments` answered `200 []` to anonymous callers: neither router defined a root GET, so the requests fell through to the `/api` catch-all. Both routers now gate the root GET with `authenticate` (401 anonymous with the standard error shape; signed-in clients receive the same `[]` as before). New regression suite `tests/ApiRootAuthGate.test.ts` (9 tests). The Stripe webhook stays public by design (signature-verified) and the suite proves it is not auth-gated.
+- **Retired `ws.fwber.online` host removed from the frontend** - CSP `connect-src` in `proxy.ts` no longer lists `wss://ws.fwber.online` in either form, and `vercel.json` `NEXT_PUBLIC_REVERB_HOST` now names `fwber.online`. The backend `WS_PUBLIC_URL` defaults moved to the apex in this release chain (`wss://fwber.online/socket.io/`); the live env value was set on the box Dec 17 ahead of this release.
+
+### Added
+- **`public/ads.txt`** - the AdSense verification line for fwber.online / fwber.me, permanent in the frontend tree so future deploys carry it (served at the nginx layer since Dec 17).
+
+### Changed
+- **Homepage CTA copy (honest scale)** - the landing bottom CTA now reads "Join FWBer - no friend requests, no rejection" (the Pillar 5 line), replacing "be one of the first members". No member-count claims anywhere on the landing.
+- **Vouch page copy (honest scale)** - "Join {name} and thousands of others on fwber" now reads "Join {name} on fwber." The invented-scale phrase is gone.
+
 ## [2.3.145] - 2026-12-10
 
 ### Fixed (public chrome family closed)

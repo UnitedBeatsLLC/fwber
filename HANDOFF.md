@@ -1,3 +1,16 @@
+## Session 2026-12-17 (FWBer main) - v2.3.146: API auth gate, honest copy, ws apex tidy
+
+**What shipped**
+- `fwber-backend-ts/src/routes/safety.ts` + `src/routes/payments.ts`: root GET on both routers now sits behind `authenticate` - the bare routes no longer fall through to the `/api` catch-all that answered anonymous callers `200 []`. New regression suite `tests/ApiRootAuthGate.test.ts` (9 tests; webhook proven not auth-gated).
+- Landing bottom CTA copy: "Join FWBer - no friend requests, no rejection" (Pillar 5 line) replaces the first-members line; vouch page drops the invented "thousands of others" scale claim.
+- `fwber-frontend/public/ads.txt`: AdSense verification line, permanent in the tree (nginx has served it since Dec 17).
+- WS apex tidy: backend `WS_PUBLIC_URL` defaults now `wss://fwber.online` (config.ts + websocket.ts); frontend CSP `connect-src` no longer lists the retired `ws.fwber.online`, and `vercel.json` `NEXT_PUBLIC_REVERB_HOST` names `fwber.online`. Live backend env value was set on the box Dec 17 ahead of this release.
+- Version 2.3.146 across the 9 manifests. Checks on the release tree: frontend `npm ci` + `tsc --noEmit` + eslint + production `next build` green (built output carries the new CTA and `public/ads.txt`; zero `ws.fwber.online` in built output); backend `npm ci` + `tsc --noEmit` + full jest green (79 suites / 658 tests).
+
+**Ops notes (v2.3.146 deploy)**
+- Phase 1 lands the release on GitHub main only. The box deploy (fetch + `reset --hard` to the release commit, rebuild, restart) is Phase 2, sequenced separately - production still serves v2.3.145 until Phase 2 completes and is verified.
+- The box checkout carries one local commit (`967bf891f`, npm-install lockfile noise) that the Phase 2 reset discards; no cherry-pick, no merge.
+
 ## Session 2026-12-10 (MiMo, cont. 3) — public chrome family closed (v2.3.145)
 
 **What shipped**
