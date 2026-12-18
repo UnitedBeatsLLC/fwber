@@ -191,7 +191,7 @@ router.get('/health', async (_req, res) => {
       queue: dbUp ? 'up' : 'down',
     },
     details: {
-      reverb_url: process.env.WS_PUBLIC_URL || 'wss://ws.fwber.online/socket.io/',
+      reverb_url: process.env.WS_PUBLIC_URL || 'wss://fwber.online/socket.io/',
       cache_driver: 'in-memory + mysql',
       queue_driver: 'prisma-autonomous',
     },

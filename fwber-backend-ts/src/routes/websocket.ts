@@ -29,7 +29,7 @@ router.post('/connect', async (req: any, res) => {
     connected: true,
     connection_id: `http-bridge-${req.user.id}`,
     user_id: Number(req.user.id),
-    ws_url: process.env.WS_PUBLIC_URL || 'wss://ws.fwber.online',
+    ws_url: process.env.WS_PUBLIC_URL || 'wss://fwber.online',
     timestamp: now.toISOString(),
   });
 });
