@@ -458,6 +458,14 @@ export async function searchUsers(token: string, searchTerm: string): Promise<Us
 export interface OnboardingStatus {
   completed: boolean;
   completed_at: string | null;
+  missing_steps?: string[];
+  profile?: {
+    has_gender: boolean;
+    has_bio: boolean;
+    has_dob: boolean;
+    has_location: boolean;
+    has_interests: boolean;
+  } | null;
 }
 
 export async function getOnboardingStatus(token: string): Promise<OnboardingStatus> {

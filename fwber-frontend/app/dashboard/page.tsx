@@ -104,6 +104,7 @@ import ProfileCompletenessWidget from '@/components/ProfileCompletenessWidget'
 import { AchievementsList } from '@/components/dashboard/AchievementsList'
 import { DailyCheckinWidget } from '@/components/dashboard/DailyCheckinWidget'
 import AppHeader from '@/components/AppHeader'
+import DobRetrofillBanner from '@/components/DobRetrofillBanner'
 import { ActivityFeed } from '@/components/ActivityFeed'
 import { DailyStreakModal } from '@/components/gamification/DailyStreakModal'
 import QuestBoard from '@/components/quests/QuestBoard'
@@ -1171,6 +1172,9 @@ export default function DashboardPage() {
         />
 
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          {/* Retrofill prompt: accounts predating DOB collection are asked
+              (non-blocking) to add their date of birth — Robert, Dec 18, 2026 */}
+          <DobRetrofillBanner />
           {/* ── Greeting ── */}
           <div className="mb-6">
             <h1 className="text-2xl font-bold text-foreground">

@@ -18,6 +18,7 @@ function RegisterForm() {
     password: '',
     passwordConfirmation: '',
     referralCode: '',
+    dateOfBirth: '',
   })
   const [avatar, setAvatar] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -107,7 +108,31 @@ function RegisterForm() {
     setValidationError(null)
     setSuccessMessage(null)
 
-    // Client-side validation
+    // Client-side validation.
+    // Date of birth is required and fwber is 18+ (Robert's ages order,
+    // Dec 18, 2026). This is a courtesy check for a friendly error — the
+    // registration API enforces the same gate server-side.
+    if (!formData.dateOfBirth) {
+      setValidationError('Date of birth is required')
+      setIsLoading(false)
+      return
+    }
+    {
+      const [dobYear, dobMonth, dobDay] = formData.dateOfBirth.split('-').map(Number)
+      const dobDate = new Date(dobYear, dobMonth - 1, dobDay)
+      const now = new Date()
+      let age = now.getFullYear() - dobDate.getFullYear()
+      const monthDiff = now.getMonth() - dobDate.getMonth()
+      if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dobDate.getDate())) {
+        age--
+      }
+      if (isNaN(dobDate.getTime()) || age < 18) {
+        setValidationError('You must be 18 or older to join fwber')
+        setIsLoading(false)
+        return
+      }
+    }
+
     if (formData.password !== formData.passwordConfirmation) {
       setValidationError('Passwords do not match')
       setIsLoading(false)
@@ -139,7 +164,8 @@ function RegisterForm() {
         formData.password,
         formData.passwordConfirmation,
         finalAvatar,
-        formData.referralCode
+        formData.referralCode,
+        formData.dateOfBirth
       )
       setSuccessMessage('Account created successfully! Redirecting...')
       // Note: The useEffect hook will handle the redirect since isAuthenticated becomes true
@@ -239,6 +265,30 @@ function RegisterForm() {
               value={formData.email}
               onChange={handleChange}
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="dateOfBirth"
+              className="block text-sm font-medium text-foreground dark:text-muted-foreground"
+            >
+              Date of Birth
+            </label>
+            <input
+              id="dateOfBirth"
+              name="dateOfBirth"
+              type="date"
+              autoComplete="bday"
+              required
+              max={new Date().toISOString().split('T')[0]}
+              className="relative mt-1 block w-full appearance-none rounded-md border border-border px-3 py-2 text-foreground placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-blue-500 sm:text-sm dark:border-border dark:bg-card dark:text-foreground dark:placeholder-gray-400"
+              value={formData.dateOfBirth}
+              onChange={handleChange}
+            />
+            <p className="mt-1.5 text-xs text-muted-foreground dark:text-muted-foreground">
+              fwber is for adults only — you must be 18 or older to join. Your age
+              (never your exact birth date) is shown on your profile.
+            </p>
           </div>
 
           <div>

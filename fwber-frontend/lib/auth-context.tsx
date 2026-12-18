@@ -68,7 +68,7 @@ interface AuthContextType extends AuthState {
   loginWithWallet: (walletAddress: string, signature: string, message: string) => Promise<void>
   fetchWalletNonce: () => Promise<string>
   verifyTwoFactor: (code: string, recoveryCode?: string) => Promise<void>
-  register: (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string) => Promise<void>
+  register: (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string, dateOfBirth?: string) => Promise<void>
   logout: () => void
   clearError: () => void
   updateUser: (user: User) => void
@@ -645,7 +645,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [API_BASE_URL]);
 
   // Register function
-  const register = useCallback(async (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string) => {
+  const register = useCallback(async (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string, dateOfBirth?: string) => {
     dispatch({ type: 'AUTH_START' })
     
     try {
@@ -662,15 +662,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         formData.append('password_confirmation', passwordConfirmation);
         formData.append('avatar', avatar);
         if (referralCode) formData.append('referral_code', referralCode);
+        if (dateOfBirth) formData.append('date_of_birth', dateOfBirth);
         body = formData;
       } else {
         headers['Content-Type'] = 'application/json';
-        body = JSON.stringify({ 
-          name, 
-          email, 
-          password, 
+        body = JSON.stringify({
+          name,
+          email,
+          password,
           password_confirmation: passwordConfirmation,
-          referral_code: referralCode
+          referral_code: referralCode,
+          date_of_birth: dateOfBirth
         });
       }
 
