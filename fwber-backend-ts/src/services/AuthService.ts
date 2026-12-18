@@ -8,6 +8,7 @@ import { createVerificationToken } from '../lib/verification-store.js';
 import { AutonomousTaskExecutor } from './AutonomousTaskExecutor.js';
 import { AuthError } from '../lib/AuthError.js';
 import { base58Decode } from '../lib/base58.js';
+import { parseDateOfBirth, isAtLeastAge, MINIMUM_AGE } from '../lib/age.js';
 
 // ---------------------------------------------------------------------------
 // Wallet (ed25519) login constants.
@@ -111,6 +112,18 @@ export class AuthService {
     return AutonomousTaskExecutor.execute(
       { type: 'User Registration', impact: 'low', module: 'Auth' },
       async () => {
+        // Hard 18+ gate (Robert's ages order, Dec 18, 2026) — defense in
+        // depth behind the registerSchema check in AuthController: no path
+        // that reaches registerUser may create an account without a valid
+        // adult date of birth, however the request was shaped.
+        const dob = parseDateOfBirth(validatedData.date_of_birth);
+        if (!dob) {
+          throw new AuthError('Date of birth is required', 400);
+        }
+        if (!isAtLeastAge(dob, MINIMUM_AGE)) {
+          throw new AuthError('You must be 18 or older to join fwber', 400);
+        }
+
         const existingUser = await prisma.users.findUnique({
           where: { email: validatedData.email }
         });
@@ -159,6 +172,11 @@ export class AuthService {
           data: {
             user_id: user.id,
             display_name: user.name,
+            // The DOB collected (and age-gated) at registration. `birthdate`
+            // is the legacy mirror column; profile.ts keeps the two in sync
+            // on every write, so registration writes both too.
+            date_of_birth: dob,
+            birthdate: dob,
             preferences: JSON.stringify({
               age_min: 21,
               age_max: 45,

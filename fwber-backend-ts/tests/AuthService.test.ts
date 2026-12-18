@@ -151,6 +151,9 @@ describe('AuthService', () => {
     const newUser = {
       name: 'New User',
       email: 'newuser@example.com',
+      // Registration requires a DOB and gates on 18+ since Dec 18, 2026
+      // (Robert's ages order) — fixtures must supply an adult DOB.
+      date_of_birth: '1990-06-15',
       password: 'password123',
     };
 
