@@ -105,3 +105,25 @@ advanced through v2.3.150 with One UI + ages rulings; stale git lock cleared.
 - QA probe scripts (`peek-*.py`, `wire-*.py`) remain in the prior transition commit.
 - `.pi-lens/*`, `.playwright-mcp/`, `.pi/tasks/` are local tooling state — left
   uncommitted (not product code).
+
+## 6. Builder-loop cycle log
+
+### Cycle 2026-12-19a — LocalPulse geolocation recovery empty-state (v2.3.146-local)
+
+**Verified deltas:**
+- `/pulse` geolocation-denial TODO item is **stale**: `ProximityFeed.tsx` already ships
+  a recovery card (Try again + "Use my profile location" + permission guidance). No
+  change needed on `/pulse` itself.
+- Same raw-error class found on `LocalPulse.tsx` (`/local-pulse`, `/topics/[slug]`):
+  `Location error: ${error.message}` red banner with no recovery affordance.
+  **Fixed** to the ProximityFeed pattern: typed `GeoErrorCode`
+  (`permission|unavailable|timeout|unsupported`), explanatory empty-state, "Try again"
+  button that re-polls via a `useCallback` `requestLocation`, and address-bar guidance
+  for permission denials.
+- Checks: `tsc --noEmit` clean; `npm test` **35/35 pass** (verified this pass).
+- Commit: `d11ef9062`.
+
+**Still blocked (unchanged):**
+- `AppHeader.tsx` other-lane dirty (89/89 indent-only) blocks `git merge origin/main`
+  and therefore push. Escalated to Robert (T3).
+- Push/deploy gate for the parity slice (`prisma db push`) still owner-gated.
