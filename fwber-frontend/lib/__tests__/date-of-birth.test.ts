@@ -3,7 +3,7 @@
  * that fix the day-drop defect (Dec 18, 2026 ages verification).
  *
  * Zero-dep harness: Node's built-in `node --test` with native TypeScript
- * type stripping, same as lib/__tests__/parity.test.ts. Run with:
+ * type stripping. Run with:
  *   node --test --experimental-strip-types "lib/__tests__/*.test.ts"
  *
  * Pinned contracts:

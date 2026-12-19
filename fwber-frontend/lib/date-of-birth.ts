@@ -12,8 +12,8 @@
  * These helpers are the single normalization point: every load path runs
  * the API value through `toDobInputValue` before it reaches form state,
  * and the dropdowns read/write through `splitDob`/`buildDob`, so a
- * datetime can never reach the split again. Pure + dependency-free (like
- * lib/parity.ts) so the contract tests run under plain `node --test`.
+ * datetime can never reach the split again. Pure + dependency-free so
+ * the contract tests run under plain `node --test`.
  */
 
 const DATE_HEAD_RE = /^(\d{4})-(\d{2})-(\d{2})/
