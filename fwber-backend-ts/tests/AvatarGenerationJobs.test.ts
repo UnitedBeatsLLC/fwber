@@ -401,6 +401,53 @@ describe('processing', () => {
     expect(stores.notifications[0].title).toBe('Your AI avatar is ready');
   });
 
+  it('a completed generation is visible through the notifications panel contract', async () => {
+    // Phase 0 live-pass defect (Dec 19, 2026): the completion row WAS
+    // written (asserted in the fal test above) yet the panel read "No
+    // notifications yet" — GET /api/notifications returned a bare array
+    // while the panel reads `data.notifications`. This drives a job to
+    // completion and asserts what the panel endpoint actually returns
+    // for it: envelope, designed copy, panel fields.
+    seedUser('1990-06-15');
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      provider: 'local_studio',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+    expect(jobRow(job.id).status).toBe('completed');
+    expect(stores.notifications).toHaveLength(1);
+    // The real read_at column defaults to NULL (unread); the in-memory
+    // delegate leaves it undefined, which its where-matcher treats as
+    // "not null". Model the column default explicitly.
+    stores.notifications[0].read_at = null;
+
+    const notifRouter = (await import('../src/routes/notifications.js')).default;
+    const app = express();
+    app.use(express.json());
+    app.use('/api/notifications', notifRouter);
+    const user = stores.users.find((u) => u.id === 501n);
+    const token = jwt.sign(
+      { id: 501, email: user.email, role: user.role },
+      SECRET,
+      { expiresIn: '1h' },
+    );
+    const res = await request(app)
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(false);
+    expect(res.body.unread_count).toBe(1);
+    expect(res.body.notifications).toHaveLength(1);
+    expect(res.body.notifications[0]).toMatchObject({
+      title: 'Your AI avatar is ready',
+      read: false,
+    });
+    expect(typeof res.body.notifications[0].timestamp).toBe('string');
+    expect(res.body.notifications[0].body).toContain('finished generating your avatar');
+  });
+
   it('labels a local-studio substitution instead of silently swapping providers', async () => {
     seedUser('1990-06-15');
     process.env.FAL_KEY = 'test-fal-key';
