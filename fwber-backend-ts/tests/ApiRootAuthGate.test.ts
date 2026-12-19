@@ -31,7 +31,16 @@ process.env.JWT_SECRET = 'api-root-gate-test-secret';
 const fakeUser: any = {
 	id: BigInt(42),
 	token_valid_after: null,
-	user_profiles: null,
+	// Since Robert's ruling 1c (Dec 18, 2026), an authenticated account
+	// with no date of birth on file is hard-gated (403 `dob_required`) by
+	// src/middleware/dob-gate.ts before any route runs. The authenticated
+	// user this suite models is an ordinary member, so the fixture carries
+	// an adult DOB; the DOB gate's own behaviour is pinned by
+	// tests/AgesRulings.test.ts.
+	user_profiles: {
+		date_of_birth: new Date('1990-06-15T00:00:00.000Z'),
+		birthdate: new Date('1990-06-15T00:00:00.000Z'),
+	},
 };
 
 // Prisma stub: generic no-op models like ApiCatchAll.test.ts, except
