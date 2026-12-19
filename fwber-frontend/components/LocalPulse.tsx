@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { useLocalPulse, useCreateProximityArtifact, useFlagProximityArtifact, useVoteArtifact, useCommentArtifact } from '@/lib/hooks/use-proximity';
 import { useLocalPulseRealtime } from '@/lib/hooks/use-local-pulse-realtime';
@@ -38,10 +38,13 @@ import ARView from './ar/ARView';
 import { ZKProver } from './proximity/ZKProver';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 
+type GeoErrorCode = 'permission' | 'unavailable' | 'timeout' | 'unsupported';
+
 interface LocationState {
   latitude: number | null;
   longitude: number | null;
   error: string | null;
+  errorCode: GeoErrorCode | null;
 }
 
 const ArtifactTypeIcon = ({ type }: { type: ArtifactType }) => {
@@ -466,6 +469,7 @@ export default function LocalPulse({ initialTopicSlug, compact = false }: LocalP
     latitude: null,
     longitude: null,
     error: null,
+    errorCode: null,
   });
   const [radius, setRadius] = useState(1000);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -502,30 +506,52 @@ export default function LocalPulse({ initialTopicSlug, compact = false }: LocalP
   const voteArtifact = useVoteArtifact();
   const commentArtifact = useCommentArtifact();
 
-  // Get user location
-  useEffect(() => {
+  // Get user location. Re-callable so the denial card's "Try again" can re-prompt.
+  const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
-      setLocation(prev => ({ ...prev, error: 'Geolocation not supported' }));
+      setLocation(prev => ({
+        ...prev,
+        error: 'Geolocation is not supported by this browser.',
+        errorCode: 'unsupported',
+      }));
       return;
     }
 
+    setLocation(prev => ({ ...prev, error: null, errorCode: null }));
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setLocation({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           error: null,
+          errorCode: null,
         });
       },
       (error) => {
+        // err.code: 1 PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT
+        const errorCode: GeoErrorCode =
+          error.code === 1 ? 'permission'
+            : error.code === 3 ? 'timeout'
+              : 'unavailable';
+        const message =
+          errorCode === 'permission'
+            ? 'Location is blocked for this site, so Local Pulse cannot show what is nearby.'
+            : errorCode === 'timeout'
+              ? 'Timed out waiting for a location fix.'
+              : 'Your device could not determine a location right now.';
         setLocation(prev => ({
           ...prev,
-          error: `Location error: ${error.message}`,
+          error: message,
+          errorCode,
         }));
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
     );
   }, []);
+
+  useEffect(() => {
+    requestLocation();
+  }, [requestLocation]);
 
   const { data: localPulse, isLoading, error, refetch } = useLocalPulse(
     {
@@ -705,12 +731,32 @@ export default function LocalPulse({ initialTopicSlug, compact = false }: LocalP
         </div>
       </div>
 
-      {/* Location Status */}
+      {/* Location Status — denial needs a recovery affordance, not a dead-end error */}
       {location.error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-          <div className="flex items-center">
-            <AlertCircle className="h-5 w-5 text-red-600 mr-2" />
-            <p className="text-sm text-red-600">{location.error}</p>
+        <div className="rounded-lg border bg-card dark:border-border p-8 mb-6 text-center">
+          <MapPin className="h-10 w-10 mx-auto mb-2 text-muted-foreground" />
+          <h2 className="mb-2 text-lg font-semibold text-foreground dark:text-foreground">
+            {location.errorCode === 'permission' ? 'Location is blocked' : 'Location unavailable'}
+          </h2>
+          <p className="mx-auto mb-6 max-w-md text-sm text-muted-foreground">
+            {location.error} Local Pulse shows posts and drops near you.
+          </p>
+          <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+            {location.errorCode === 'permission' ? (
+              <p className="text-xs text-muted-foreground">
+                Allow location for this site from your browser address-bar icon, then try again.
+              </p>
+            ) : null}
+            {location.errorCode !== 'unsupported' ? (
+              <button
+                type="button"
+                onClick={requestLocation}
+                className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm text-foreground hover:bg-muted"
+              >
+                <MapPin className="h-4 w-4" />
+                Try again
+              </button>
+            ) : null}
           </div>
         </div>
       )}
