@@ -29,6 +29,7 @@ import {
 } from "@/lib/profileCompleteness";
 // PhysicalProfileEditor removed — all fields now in Physical tab
 import { isFeatureEnabled } from "@/lib/featureFlags";
+import { toDobInputValue } from "@/lib/date-of-birth";
 import ProfileTabs from "@/components/profile/ProfileTabs";
 import VerificationCard from "@/components/VerificationCard";
 // import { ProfileRoast } from '@/components/profile/ProfileRoast' // Deprecated inline roast
@@ -58,6 +59,10 @@ export default function ProfilePage() {
 	const [interestTopics, setInterestTopics] = useState<Topic[]>([]);
 	const [topicsLoading, setTopicsLoading] = useState(true);
 	const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
+	// Ruling 2c: true when the STORED profile already has a DOB — the
+	// editor then renders the DOB selects locked (the API rejects changes
+	// with a pointer to support).
+	const [dobLocked, setDobLocked] = useState(false);
 
 	// Photo management
 	const { photos, uploadPhotos, deletePhoto, setPrimaryPhoto } = usePhotos();
@@ -315,10 +320,16 @@ export default function ProfilePage() {
 			// Populate form with existing data
 			if (profileData.profile) {
 				const p = profileData.profile;
+				// Normalize the API's ISO datetime to YYYY-MM-DD — splitting
+				// the raw value dropped the day (see lib/date-of-birth.ts).
+				const storedDob = toDobInputValue(
+					p.date_of_birth || (p as any).birthdate,
+				);
+				setDobLocked(!!storedDob);
 				setFormData({
 					display_name: p.display_name || "",
 					bio: p.bio || "",
-					date_of_birth: p.date_of_birth || (p as any).birthdate || "",
+					date_of_birth: storedDob,
 					gender: p.gender || "",
 					pronouns: p.pronouns || "",
 					sexual_orientation: p.sexual_orientation || "",
@@ -816,6 +827,7 @@ export default function ProfilePage() {
 							deletePhoto={handlePhotoRemove}
 							handleVoiceUpload={handleVoiceUpload}
 							handleVoiceDelete={handleVoiceDelete}
+							dobLocked={dobLocked}
 						/>
 
 						{/* Verification Section */}

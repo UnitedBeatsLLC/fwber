@@ -2,14 +2,24 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import LocationMatcher from './LocationMatcher';
+import { splitDob, buildDob } from '@/lib/date-of-birth';
 
 interface BasicInformationProps {
   formData: any;
   handleInputChange: (field: string, value: any) => void;
   handleLocationChange: (field: string, value: any) => void;
+  /**
+   * Ruling 2c (Robert, Dec 18, 2026): once a date of birth is on file it
+   * is immutable in the API, so the editor renders the DOB selects
+   * disabled with a pointer to support instead of offering a change the
+   * server would reject.
+   */
+  dobLocked?: boolean;
 }
 
-export default function BasicInformation({ formData, handleInputChange, handleLocationChange }: BasicInformationProps) {
+export default function BasicInformation({ formData, handleInputChange, handleLocationChange, dobLocked }: BasicInformationProps) {
+  const dobParts = splitDob(formData.date_of_birth);
+  const dobFallbackYear = `${new Date().getFullYear() - 18}`;
   return (
     <Card>
       <CardHeader>
@@ -38,10 +48,10 @@ export default function BasicInformation({ formData, handleInputChange, handleLo
             <div className="grid grid-cols-3 gap-2 mt-1">
               <select
                 className="block w-full border-border dark:border-border rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                value={formData.date_of_birth ? formData.date_of_birth.split('-')[1] : ''}
+                value={dobParts.month}
+                disabled={dobLocked}
                 onChange={(e) => {
-                   const [y, m, d] = formData.date_of_birth ? formData.date_of_birth.split('-') : [`${new Date().getFullYear() - 18}`, '01', '01'];
-                   handleInputChange('date_of_birth', `${y}-${e.target.value}-${d}`);
+                   handleInputChange('date_of_birth', buildDob({ ...dobParts, month: e.target.value }, dobFallbackYear));
                 }}
               >
                 <option value="">Month</option>
@@ -51,10 +61,10 @@ export default function BasicInformation({ formData, handleInputChange, handleLo
               </select>
               <select
                 className="block w-full border-border dark:border-border rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                value={formData.date_of_birth ? formData.date_of_birth.split('-')[2] : ''}
+                value={dobParts.day}
+                disabled={dobLocked}
                 onChange={(e) => {
-                  const [y, m, d] = formData.date_of_birth ? formData.date_of_birth.split('-') : [`${new Date().getFullYear() - 18}`, '01', '01'];
-                  handleInputChange('date_of_birth', `${y}-${m}-${e.target.value}`);
+                  handleInputChange('date_of_birth', buildDob({ ...dobParts, day: e.target.value }, dobFallbackYear));
                 }}
               >
                 <option value="">Day</option>
@@ -65,10 +75,10 @@ export default function BasicInformation({ formData, handleInputChange, handleLo
               </select>
               <select
                 className="block w-full border-border dark:border-border rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                value={formData.date_of_birth ? formData.date_of_birth.split('-')[0] : ''}
+                value={dobParts.year}
+                disabled={dobLocked}
                 onChange={(e) => {
-                  const [y, m, d] = formData.date_of_birth ? formData.date_of_birth.split('-') : [`${new Date().getFullYear() - 18}`, '01', '01'];
-                  handleInputChange('date_of_birth', `${e.target.value}-${m}-${d}`);
+                  handleInputChange('date_of_birth', buildDob({ ...dobParts, year: e.target.value }, dobFallbackYear));
                 }}
               >
                 <option value="">Year</option>
@@ -78,6 +88,12 @@ export default function BasicInformation({ formData, handleInputChange, handleLo
                 })}
               </select>
             </div>
+            {dobLocked && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Your date of birth is set and can&apos;t be changed here — please
+                contact support if it needs correcting.
+              </p>
+            )}
           </div>
 
           <div>
