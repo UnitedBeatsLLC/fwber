@@ -1,0 +1,11 @@
+Verification sweep request (non-destructive, signed-out) — fwber.online is now live at v2.3.141.
+
+Please verify these five fixes with your internal browser and report PASS/FAIL per item with verbatim observations:
+
+1. /photos, /wallet and /events/create must now redirect signed-out visitors to /login (no fake "User / Signed in" header shell, no stuck "Loading..." spinner). Previously all three rendered for anonymous users.
+2. The header must show NO account chip and NO "Log out" control when signed out (this was the fake-auth shell bug — chip blocks are now gated).
+3. No "Realtime off" badge on public pages (it used to appear on every anonymous page).
+4. /rate-my-pussy must show a clear empty-state card ("Nothing in the feed yet" with Upload / Refresh Feed pointers) when the feed is empty, instead of rendering nothing.
+5. /marketplace — this route was skipped in your last sweep: please test it signed-out and report its render status and any console/network errors.
+
+Same rules as before: non-destructive only, no account creation, no destructive payloads. Report each item as PASS or FAIL with the exact text you observe.
