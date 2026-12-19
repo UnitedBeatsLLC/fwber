@@ -1,3 +1,15 @@
+## Session 2026-12-18 (FWBer main) - v2.3.150: one UI + features enabled + gate-reload fix
+
+**What shipped**
+- **One UI (commit 308e7d52)** - the parity mode system is removed entirely under Robert's Dec 18, 2026 22:41 standing rule (one surface by default; Simple/Advanced splits only case-by-case on his ruling). `lib/parity.ts`, `ParityProvider`, `ParityToggle`, and `use-parity` are deleted; Spaces / Economy / Studio hubs render all 15 formerly mode-hidden launcher cards unconditionally. Superseded parity doctrine docs carry correction banners (commit 972e7ab9, Procedure #4).
+- **Avatar expander flattened (commit 5febc6ad)** - per Robert's case-by-case ruling, the avatar generation form's "Show Advanced Settings" toggle is gone; AI Provider, Model / Version, and LoRA Scale render inline, always visible.
+- **Gate-reload fix (commit 85321eb5)** - a DOB-gated user's session now survives reload/bootstrap: a no-token 401 (`Authentication required` — the backend never saw a token) is no longer treated as session death by the API client or by auth-context restore. The v2.3.149 carve-out covered only the gate's `dob_required` 403; the tokenless photos bootstrap call was the hole. Genuine session death keeps the exact previous behavior.
+- **Production flags enabled at deploy time** - `NEXT_PUBLIC_FEATURE_LOCAL_MEDIA_VAULT=true`, `NEXT_PUBLIC_FEATURE_FACE_REVEAL=true`, `NEXT_PUBLIC_FEATURE_CLIENT_FACE_BLUR=true` are set in the box's `fwber-frontend/.env.production` BEFORE the frontend build (NEXT_PUBLIC_ values inline at build time), enabling the Local Media Vault, Face Reveal, and client video face blur for all users (show-all-features audit A8/A9/A10).
+- No schema migration. Version 2.3.150 across the 9 manifests.
+
+**Ops notes (v2.3.150 deploy)**
+- Approved by Robert Dec 18, 2026 ("can deploy fix approve go"). Phase 2 uses deploy-only box discipline: rollback tag, fetch + `reset --hard origin/main`, the .env.production flag action before the frontend build, backend `npm ci` before any backend restart, Prisma generate + TypeScript build, frontend deploy script, backend restart last, `pm2 save`. The deploy also purges the Dec 18 gate-diagnosis wallet-account residue on production and seeds a fresh DOB-less QA account (qa.gate.seed2@example.com) for the post-deploy browser pass, which covers the gated route to /dob-required, the one-UI hubs, and the newly enabled features.
+
 ## Session 2026-12-18 (FWBer main) - v2.3.149: dob-gate session-wipe fix
 
 **What shipped**

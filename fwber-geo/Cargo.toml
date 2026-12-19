@@ -1,6 +1,6 @@
 [package]
 name = "fwber-geo"
-version = "2.3.149"
+version = "2.3.150"
 edition = "2024"
 
 [dependencies]

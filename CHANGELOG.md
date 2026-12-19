@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.3.150] - 2026-12-18
+
+### Removed
+- **Parity mode system — ONE UI** - the Dec 9 parity-by-default mode system (audit item A1) is removed entirely under Robert's Dec 18, 2026 22:41 standing rule ("most of the time don't need to hide anything under advanced, just have one ui" — one surface by default; Simple/Advanced splits only case-by-case on his ruling). Deleted `lib/parity.ts`, `ParityProvider`, `ParityToggle`, and `use-parity`; the layout no longer wraps the app in a mode provider and no header renders a mode toggle. The Spaces / Economy / Studio hubs now render every launcher card unconditionally — the 15 formerly mode-hidden cards (Spaces: Proximity Chatrooms, Audio Rooms, Bulletin Boards, Local Pulse, Conference Pulse, Pulse, Burner Links; Economy: Wallet, Referrals, Gift Shop, Gift History, Unlock Center; Studio: AI Content Generation, Wingman Arcade, Bounties). Hub grids, tabs, and sections stay — organizing UI is structure, not hiding. The `NEXT_PUBLIC_UI_PARITY_MODE` / `NEXT_PUBLIC_SUPERIOR_MODE` env defaults die with the module that read them.
+
+### Changed
+- **Local Media Vault, Face Reveal, and Client Face Blur enabled in production** - the three frontend feature flags (`NEXT_PUBLIC_FEATURE_LOCAL_MEDIA_VAULT`, `NEXT_PUBLIC_FEATURE_FACE_REVEAL`, `NEXT_PUBLIC_FEATURE_CLIENT_FACE_BLUR`) are set `true` in the production build environment, so the vault page, the face-reveal UI, and client-side video face blur are live for all users instead of hard-blocked "not enabled" (show-all-features audit items A8/A9/A10 — the flags were simply unset in production while the backend flag of the same name read `true`).
+- **Avatar generation settings flattened inline** - per Robert's Dec 18, 2026 case-by-case ruling ("Flatten it — show everything inline"), the avatar generation form's "Show Advanced Settings" disclosure toggle is removed; AI Provider, Model / Version, and LoRA Scale render inline, always visible, in the same order and grouping (the LoRA slider's provider-applicability conditional is unchanged).
+
+### Fixed
+- **DOB-gated session survives reload (gate-reload fix)** - on v2.3.149 a gated user's session did not survive the bootstrap/reload path: a tokenless bootstrap call (the photos fetch, the one sibling that passed no explicit token) was answered `401 { message: "Authentication required" }` by `authenticate`, and the API client's session-clearing branch treated that no-token 401 as session death — storage wiped, redirect to `/login?reason=session_expired` (browser-verified in 3 independent runs; the v2.3.149 carve-out only exempted the gate's `dob_required` 403 shape). The fix is predicate-level and behavior-preserving: a 401 that the backend issued because it never saw a token no longer clears the session, and auth-context session restore no longer wipes stored auth on that shape either. Genuine session death still clears and redirects exactly as before.
+
 ## [2.3.149] - 2026-12-18
 
 ### Fixed

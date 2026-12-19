@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.149 "Ages fix: dob_required gate response no longer wipes the session"
+## Current Version: 2.3.150 "One UI: parity mode removed, all features shown; gated session survives reload"
 
 **Last Updated:** 2026-12-10
 
