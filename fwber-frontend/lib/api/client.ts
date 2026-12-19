@@ -295,7 +295,13 @@ async function request<T>(
             }
             throw apiError;
           }
-          // If auth error in browser, clear storage and redirect
+          // If auth error in browser, clear storage and redirect.
+          // isAuthError (via shouldClearSession) is also false for the
+          // no-token 401 ('Authentication required') — the backend never
+          // received a token, so despite hadAuthHeader the response is a
+          // bootstrap/transport timing failure, not session death, and
+          // the error simply throws above as an ordinary error. (Reload
+          // defect, v2.3.149 — see ./dob-gate-error.)
           if (apiError.isAuthError && typeof window !== 'undefined' && hadAuthHeader) {
             setApiClientAuthToken(null);
             localStorage.removeItem('fwber_token');

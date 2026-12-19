@@ -25,6 +25,23 @@
  *  - the marker on any other status, or a malformed body: not the gate;
  *  - no gate redirect from surfaces reachable while gated (the gate
  *    page itself, /login, /contact, /help, …) — no redirect loops.
+ *
+ * Reload defect (browser-verified on v2.3.149, Dec 18, 2026): a gated
+ * user's session did not survive the bootstrap/reload path. The gate
+ * middleware passes tokenless requests through, so a bootstrap call
+ * that reaches the backend before the client's ambient token is
+ * populated (usePhotos → GET /api/photos, the one bootstrap call that
+ * passed no explicit token) is answered 401 { message: 'Authentication
+ * required' } — the backend never saw a token. Origin logs show that
+ * exact 401 in the gated bootstrap window in 3 of 4 live runs, each
+ * followed by the session_expired wipe; the 4th run's call carried the
+ * token, got the gate's 403, and survived. Additional pins below:
+ *  - the no-token 401 shape: NOT session-clearing, and survivable on
+ *    the restore path (auth-context falls back to the cached session);
+ *  - genuine death shapes still clear: 401 'Session expired, please
+ *    log in again' (revoked), 401 'User not found', 403 'Invalid or
+ *    expired token';
+ *  - restore survivability is exactly {gate 403, no-token 401}.
  */
 
 import { test } from 'node:test'
@@ -32,9 +49,12 @@ import assert from 'node:assert/strict'
 import {
   DOB_GATE_ERROR,
   DOB_REQUIRED_PATH,
+  MISSING_TOKEN_MESSAGE,
   dobGateRedirectPath,
   isDobGateAllowedPath,
   isDobGateError,
+  isMissingTokenError,
+  isRestoreSurvivableResponse,
   shouldClearSession,
 } from '../api/dob-gate-error.ts'
 
@@ -79,6 +99,60 @@ test('401 still follows the old session-expired path, marker or not', () => {
   assert.equal(shouldClearSession(401, GATE_BODY), true, 'the marker only counts on a 403')
   assert.equal(isDobGateError(401, GATE_BODY), false)
   assert.equal(dobGateRedirectPath('/dashboard', 401, GATE_BODY), null)
+})
+
+// The exact body src/middleware/auth.ts returns when no usable token
+// arrived: { message: 'Authentication required' } (37 bytes on the wire).
+const MISSING_TOKEN_BODY = { message: 'Authentication required' }
+
+test('the missing-token message constant matches the backend body', () => {
+  assert.equal(MISSING_TOKEN_MESSAGE, 'Authentication required')
+})
+
+test('401 + Authentication required is the no-token shape — and must NOT clear the session', () => {
+  assert.equal(isMissingTokenError(401, MISSING_TOKEN_BODY), true)
+  // THE pin for the reload defect: the client's session-clearing branch
+  // (guarded by shouldClearSession via ApiError.isAuthError) must stay
+  // closed for the no-token 401, so a bootstrap call that reached the
+  // backend tokenless can never wipe a valid gated session.
+  assert.equal(shouldClearSession(401, MISSING_TOKEN_BODY), false)
+  assert.equal(dobGateRedirectPath('/dashboard', 401, MISSING_TOKEN_BODY), null, 'no gate redirect decision is made for this shape — DobGate routes on the restored session')
+})
+
+test('the no-token shape is exact: other 401s and other statuses are not it', () => {
+  assert.equal(isMissingTokenError(401, { message: 'authentication required' }), false, 'message match is exact and case-sensitive')
+  assert.equal(isMissingTokenError(401, { message: 'Authentication required ' }), false, 'no trimming')
+  assert.equal(isMissingTokenError(401, {}), false)
+  assert.equal(isMissingTokenError(401, undefined), false)
+  assert.equal(isMissingTokenError(401, 'Authentication required'), false, 'a bare string body is not the shape')
+  assert.equal(isMissingTokenError(403, MISSING_TOKEN_BODY), false, 'the shape only counts on a 401')
+  assert.equal(isMissingTokenError(200, MISSING_TOKEN_BODY), false)
+})
+
+test('genuine session-death shapes still clear the session', () => {
+  // Revoked token (logout in another context bumped token_valid_after).
+  assert.equal(shouldClearSession(401, { message: 'Session expired, please log in again' }), true)
+  // Token for a user that no longer exists.
+  assert.equal(shouldClearSession(401, { message: 'User not found' }), true)
+  // Expired or invalid JWT — authenticate's catch answers 403.
+  assert.equal(shouldClearSession(403, { message: 'Invalid or expired token' }), true)
+  // …and none of them are the survivable shapes.
+  assert.equal(isMissingTokenError(401, { message: 'Session expired, please log in again' }), false)
+  assert.equal(isRestoreSurvivableResponse(401, { message: 'User not found' }), false)
+  assert.equal(isRestoreSurvivableResponse(403, { message: 'Invalid or expired token' }), false)
+})
+
+test('restore survivability is exactly the gate 403 and the no-token 401', () => {
+  // A dob_required response during restore is not session death: the
+  // cached session is restored and DobGate routes the user to the gate.
+  assert.equal(isRestoreSurvivableResponse(403, GATE_BODY), true)
+  // A no-token 401 during restore is not session death either.
+  assert.equal(isRestoreSurvivableResponse(401, MISSING_TOKEN_BODY), true)
+  // Everything else keeps the restore path's existing clear behavior.
+  assert.equal(isRestoreSurvivableResponse(401, undefined), false)
+  assert.equal(isRestoreSurvivableResponse(403, { message: 'Forbidden' }), false)
+  assert.equal(isRestoreSurvivableResponse(200, GATE_BODY), false)
+  assert.equal(isRestoreSurvivableResponse(500, GATE_BODY), false, 'server errors stay on the transient path, not this one')
 })
 
 test('the marker on other statuses or in malformed bodies is not the gate', () => {
