@@ -34,6 +34,21 @@ const mockPrisma: any = {
     create: jest.fn(),
     count: jest.fn(),
   },
+  avatar_generation_jobs: {
+    create: jest.fn(),
+    findFirst: jest.fn(),
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+    count: jest.fn(),
+  },
+  avatar_consent_records: {
+    create: jest.fn(),
+  },
+  autonomous_actions: {
+    create: jest.fn(),
+  },
   blocks: {
     findFirst: jest.fn(),
     findMany: jest.fn(),
@@ -110,6 +125,7 @@ jest.unstable_mockModule('../src/lib/prisma.js', () => ({
 jest.unstable_mockModule('../src/lib/wingman-ai.js', () => ({
   generateText: jest.fn(async () => ''),
   generateAvatarImage: jest.fn(async () => ''),
+  generateAvatarPrompt: jest.fn(async () => ''),
   generatePublicRoast: jest.fn(async () => ''),
   generateRoast: jest.fn(async () => ''),
   generateVibeCheck: jest.fn(async () => ({ green_flags: ['Genuine'], red_flags: ['None'] })),
@@ -213,16 +229,70 @@ describe('v2.3.91 Full-Stack Consolidation: Avatar Studio, Wallet P2P/Requests, 
       expect(res.body.providers.local_studio.available).toBe(true);
     });
 
-    it('synthesizes an SVG studio portrait and registers a photos row when cloud keys are absent', async () => {
-      mockPrisma.user_profiles.updateMany.mockResolvedValue({ count: 1 });
+    it('creates a durable generation job (202) instead of generating synchronously — Phase 0 job spine', async () => {
+      // Pre-Phase-0 this endpoint generated synchronously and returned the
+      // avatar in the response. Phase 0 retired that contract: creation now
+      // returns a job; the worker generates. This test pins the new contract
+      // for the same scenario (no cloud keys configured).
       mockPrisma.user_profiles.findFirst.mockResolvedValue({
+        id: 42n,
         display_name: 'Nova',
         skin_tone: 'olive',
         hair_color: 'black',
         eye_color: 'green',
         gender: 'female',
       });
-      mockPrisma.photos.create.mockResolvedValue({ id: 901n });
+      mockPrisma.user_profiles.update.mockResolvedValue({});
+      mockPrisma.avatar_generation_jobs.create.mockResolvedValue({
+        id: 950n,
+        user_id: 42n,
+        mode: 'traits',
+        status: 'consent_pending',
+        provider_requested: null,
+        provider_actual: null,
+        model: null,
+        lora_scale: null,
+        style: 'neon',
+        sexy_boost: false,
+        reference_photo_id: null,
+        consent_record_id: null,
+        attempts: 0,
+        user_message: null,
+        output_photo_id: null,
+        output_url: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+        completed_at: null,
+      });
+      mockPrisma.avatar_consent_records.create.mockResolvedValue({ id: 951n });
+      mockPrisma.avatar_generation_jobs.findFirst.mockResolvedValue({
+        id: 950n,
+        user_id: 42n,
+        mode: 'traits',
+        status: 'consent_pending',
+        reference_photo_id: null,
+      });
+      mockPrisma.avatar_generation_jobs.update.mockResolvedValue({
+        id: 950n,
+        user_id: 42n,
+        mode: 'traits',
+        status: 'queued',
+        provider_requested: null,
+        provider_actual: null,
+        model: null,
+        lora_scale: null,
+        style: 'neon',
+        sexy_boost: false,
+        reference_photo_id: null,
+        consent_record_id: 951n,
+        attempts: 0,
+        user_message: null,
+        output_photo_id: null,
+        output_url: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+        completed_at: null,
+      });
 
       const res = await request(app)
         .post('/api/avatar/generate')
@@ -232,12 +302,15 @@ describe('v2.3.91 Full-Stack Consolidation: Avatar Studio, Wallet P2P/Requests, 
           gender: 'female',
           hair_color: 'black',
           eye_color: 'green',
+          consent: { depicts_self_or_fictional: true, ai_marking_ack: true },
         });
 
-      expect(res.status).toBe(200);
-      expect(res.body.avatar_url).toMatch(/^\/uploads\/avatars\/avatar-42-.*\.svg$/);
-      expect(res.body.photo_id).toBe(901);
-      expect(mockPrisma.photos.create).toHaveBeenCalledTimes(1);
+      expect(res.status).toBe(202);
+      expect(res.body.job_id).toBe(950);
+      expect(res.body.status).toBe('queued');
+      expect(res.body.missing_assertions).toEqual([]);
+      // Nothing is generated inside the HTTP request anymore.
+      expect(mockPrisma.photos.create).not.toHaveBeenCalled();
     });
   });
 
