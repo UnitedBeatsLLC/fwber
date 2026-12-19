@@ -12,6 +12,7 @@ import SentryInitializer from '@/components/SentryInitializer'
 import { ThemeProvider } from '@/components/ThemeProvider'
 import { ParityProvider } from '@/components/ParityProvider'
 import FeedbackModal from '@/components/FeedbackModal'
+import DobGate from '@/components/DobGate'
 // Legacy: Mercure provider removed, migrated to Reverb WebSocket
 import { SolanaProvider } from '@/components/SolanaProvider'
 import JsonLd from '@/components/JsonLd'
@@ -152,6 +153,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <QueryProvider>
             <AuthProvider>
               <SolanaProvider>
+                <DobGate />
                 <AssetRecovery />
                 <NotificationPermissionHandler />
                 <SentryInitializer />

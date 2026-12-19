@@ -104,7 +104,6 @@ import ProfileCompletenessWidget from '@/components/ProfileCompletenessWidget'
 import { AchievementsList } from '@/components/dashboard/AchievementsList'
 import { DailyCheckinWidget } from '@/components/dashboard/DailyCheckinWidget'
 import AppHeader from '@/components/AppHeader'
-import DobRetrofillBanner from '@/components/DobRetrofillBanner'
 import { ActivityFeed } from '@/components/ActivityFeed'
 import { DailyStreakModal } from '@/components/gamification/DailyStreakModal'
 import QuestBoard from '@/components/quests/QuestBoard'
@@ -1172,9 +1171,10 @@ export default function DashboardPage() {
         />
 
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          {/* Retrofill prompt: accounts predating DOB collection are asked
-              (non-blocking) to add their date of birth — Robert, Dec 18, 2026 */}
-          <DobRetrofillBanner />
+          {/* The old non-blocking DobRetrofillBanner stood here. Ruling 1c
+              (Robert, Dec 18, 2026) superseded it: DOB-less accounts are
+              hard-gated to /dob-required by components/DobGate.tsx + the
+              backend gate, so no dashboard prompt remains. */}
           {/* ── Greeting ── */}
           <div className="mb-6">
             <h1 className="text-2xl font-bold text-foreground">

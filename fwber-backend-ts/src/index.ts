@@ -94,6 +94,7 @@ import promotionsRoutes from "./routes/promotions.js";
 import avatarRoutes from "./routes/avatar.js";
 import rateLimitsRoutes from "./routes/rate-limits.js";
 import websocketRoutes from "./routes/websocket.js";
+import { requireDateOfBirth } from "./middleware/dob-gate.js";
 import { isScannerProbePath } from "./lib/scanner-guard.js";
 import { captureException, initSentry } from "./lib/sentry.js";
 import prisma from "./lib/prisma.js";
@@ -223,6 +224,14 @@ app.use("/uploads", (req, res, next) => {
 	res.type("png");
 	res.send(MISSING_UPLOAD_PNG);
 });
+
+// Ruling 1c hard gate (Robert, Dec 18, 2026): a member account with no
+// date of birth on file gets 403 `dob_required` from every authenticated
+// app endpoint except the exempt cure paths (auth, DOB submission,
+// onboarding status, config/health/public). Mounted globally BEFORE the
+// route mounts because `authenticate` runs per-route — see
+// src/middleware/dob-gate.ts for the full exempt list and rationale.
+app.use("/api", requireDateOfBirth);
 
 // Routes
 app.use("/api/auth", authRoutes);

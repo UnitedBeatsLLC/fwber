@@ -478,6 +478,28 @@ export async function getOnboardingStatus(token: string): Promise<OnboardingStat
   return response.data;
 }
 
+/**
+ * Submit the account's date of birth through the set-once endpoint
+ * (rulings 1c + 2c, Dec 18, 2026). The server validates 18+ and writes
+ * only when no DOB is on file; a different already-set DOB comes back as
+ * a 409 with a pointer to support. Resolves with the stored YYYY-MM-DD.
+ */
+export async function submitDateOfBirth(
+  token: string,
+  dateOfBirth: string,
+): Promise<{ success: boolean; date_of_birth: string | null }> {
+  const response = await apiClient.post<{ success: boolean; date_of_birth: string | null }>(
+    '/profile/date-of-birth',
+    { date_of_birth: dateOfBirth },
+    {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    },
+  );
+  return response.data;
+}
+
 export async function completeOnboarding(token: string): Promise<void> {
   await apiClient.post('/onboarding/complete', {}, {
     headers: {

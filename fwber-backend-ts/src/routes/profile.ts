@@ -6,6 +6,12 @@ import { filePathToUrl } from "../lib/photos.js";
 import { authenticate } from "../middleware/auth.js";
 import { FederationService } from "../services/FederationService.js";
 import { checkAndUnlockAchievements } from '../lib/achievements.js';
+import {
+	enforceDobImmutability,
+	normalizeDob,
+	dobToDateString,
+	DOB_INVALID_MESSAGE,
+} from "../lib/dob.js";
 
 const router = Router();
 const federationService = new FederationService();
@@ -206,6 +212,62 @@ router.get("/", authenticate, async (req: any, res) => {
 	}
 });
 
+// POST /api/profile/date-of-birth — the single set-once DOB write path.
+// (This router is mounted under BOTH /api/profile and /api/users, so the
+// endpoint answers at /api/users/date-of-birth too; the 1c gate exempts
+// both spellings.)
+//
+// Rulings 1c + 2c (Robert, Dec 18, 2026): a DOB-less account submits its
+// date of birth here — validated (parseable + 18+, same rules as
+// registration) and written to both date columns. Once a DOB exists it
+// can never be changed through the API: a different date gets 409 with a
+// pointer to support; the same date is an idempotent no-op success.
+router.post("/date-of-birth", authenticate, async (req: any, res) => {
+	try {
+		const userId = BigInt(req.user.id);
+		const rawDob = req.body?.date_of_birth ?? req.body?.birthdate;
+		if (rawDob === undefined || rawDob === null || rawDob === "") {
+			return res.status(400).json({ message: DOB_INVALID_MESSAGE });
+		}
+		const existing = await prisma.user_profiles.findFirst({
+			where: { user_id: userId },
+		});
+		const check = enforceDobImmutability(existing, {
+			date_of_birth: rawDob,
+		});
+		if (!check.ok) {
+			return res.status(check.status).json({ message: check.message });
+		}
+		if (check.strip) {
+			// Already on file with this exact date — nothing to write.
+			const stored = normalizeDob(
+				(existing as any)?.date_of_birth ?? (existing as any)?.birthdate,
+			);
+			return res.json({
+				success: true,
+				date_of_birth: stored ? dobToDateString(stored) : null,
+			});
+		}
+		const dob = normalizeDob(rawDob) as Date;
+		if (existing) {
+			await prisma.user_profiles.update({
+				where: { id: existing.id },
+				data: { date_of_birth: dob, birthdate: dob },
+			});
+		} else {
+			await prisma.user_profiles.create({
+				data: { user_id: userId, date_of_birth: dob, birthdate: dob },
+			});
+		}
+		return res.json({ success: true, date_of_birth: dobToDateString(dob) });
+	} catch (error: any) {
+		console.error("[POST /api/profile/date-of-birth]", error.message);
+		return res
+			.status(500)
+			.json({ message: error.message || "Failed to save date of birth" });
+	}
+});
+
 // POST /api/profile - Create/update profile
 router.post("/", authenticate, async (req: any, res) => {
 	// Reuse PUT logic — same sanitization, column filtering, type coercion
@@ -327,6 +389,22 @@ router.post("/", authenticate, async (req: any, res) => {
 		const existing = await prisma.user_profiles.findFirst({
 			where: { user_id: userId },
 		});
+		// Ruling 2c (Robert, Dec 18, 2026): DOB is immutable once set.
+		const dobCheck = enforceDobImmutability(existing, data);
+		if (!dobCheck.ok) {
+			return res.status(dobCheck.status).json({ message: dobCheck.message });
+		}
+		if (dobCheck.strip) {
+			delete data.date_of_birth;
+			delete data.birthdate;
+		} else if (data.date_of_birth !== undefined || data.birthdate !== undefined) {
+			// First-time set: persist the normalized date under both columns.
+			const dob = normalizeDob(data.date_of_birth ?? data.birthdate);
+			if (dob) {
+				data.date_of_birth = dob;
+				data.birthdate = dob;
+			}
+		}
 		if (Object.keys(data).length === 0 && updatedEmail) {
 			return res.json({ ...(existing ? serialize(existing) : {}), email: updatedEmail, success: true });
 		}
@@ -757,6 +835,22 @@ router.put("/", authenticate, async (req: any, res) => {
 		const existing = await prisma.user_profiles.findFirst({
 			where: { user_id: userId },
 		});
+		// Ruling 2c (Robert, Dec 18, 2026): DOB is immutable once set.
+		const dobCheck = enforceDobImmutability(existing, data);
+		if (!dobCheck.ok) {
+			return res.status(dobCheck.status).json({ message: dobCheck.message });
+		}
+		if (dobCheck.strip) {
+			delete data.date_of_birth;
+			delete data.birthdate;
+		} else if (data.date_of_birth !== undefined || data.birthdate !== undefined) {
+			// First-time set: persist the normalized date under both columns.
+			const dob = normalizeDob(data.date_of_birth ?? data.birthdate);
+			if (dob) {
+				data.date_of_birth = dob;
+				data.birthdate = dob;
+			}
+		}
 		if (Object.keys(data).length === 0 && updatedEmail) {
 			return res.json({ ...(existing ? serialize(existing) : {}), email: updatedEmail, success: true });
 		}
