@@ -2125,6 +2125,8 @@ model users {
   user_integrations                                                    user_integrations[]
   user_matching_answers                                                user_matching_answers[]
   user_quests                                                          user_quests[]
+  avatar_generation_jobs                                               avatar_generation_jobs[]
+  avatar_consent_records                                               avatar_consent_records[]
 
   // Revocation cutoff: tokens issued before this instant are rejected (logout).
   token_valid_after                                        DateTime?
@@ -2653,4 +2655,63 @@ model stripe_webhook_events {
   event_id     String    @id @db.VarChar(255)
   type         String    @db.VarChar(255)
   processed_at DateTime? @default(now()) @db.Timestamp(0)
+}
+
+// ─── Avatar Generation Pipeline (Phase 0: job spine) ─────────────────────────
+// Every avatar generation is a job with a durable record and a user-visible
+// state machine (design: mining/avatar-pipeline-2026-12-18/report.md §3).
+// status is a VarChar (not an enum) so later phases can add states
+// (safety_*, awaiting_review, approved, avatar_set) without a migration.
+// Phase 0 states: consent_pending → queued → routing → generating →
+// completed | failed_retryable | failed_terminal | dead_lettered.
+model avatar_generation_jobs {
+  id                 BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id            BigInt    @db.UnsignedBigInt
+  mode               String    @db.VarChar(32)
+  status             String    @default("consent_pending") @db.VarChar(32)
+  provider_requested String?   @db.VarChar(64)
+  provider_actual    String?   @db.VarChar(64)
+  model              String?   @db.VarChar(255)
+  lora_scale         Float?
+  prompt_text        String?   @db.Text
+  reference_photo_id BigInt?   @db.UnsignedBigInt
+  style              String?   @db.VarChar(64)
+  sexy_boost         Boolean   @default(false)
+  consent_record_id  BigInt?   @db.UnsignedBigInt
+  provider_attempts  Json?
+  output_photo_id    BigInt?   @db.UnsignedBigInt
+  output_url         String?   @db.Text
+  user_message       String?   @db.Text
+  last_error         String?   @db.Text
+  attempts           Int       @default(0)
+  claimed_by         String?   @db.VarChar(128)
+  claim_expires_at   DateTime? @db.Timestamp(0)
+  heartbeat_at       DateTime? @db.Timestamp(0)
+  next_attempt_at    DateTime? @db.Timestamp(0)
+  created_at         DateTime  @default(now()) @db.Timestamp(0)
+  updated_at         DateTime  @default(now()) @updatedAt @db.Timestamp(0)
+  completed_at       DateTime? @db.Timestamp(0)
+  users              users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "avatar_generation_jobs_user_id_foreign")
+
+  @@index([user_id, created_at], map: "avatar_generation_jobs_user_created_index")
+  @@index([status, created_at], map: "avatar_generation_jobs_status_created_index")
+  @@index([status, next_attempt_at], map: "avatar_generation_jobs_status_next_attempt_index")
+}
+
+// Per-job consent/likeness attestation (design §3 Stage 2). A job without a
+// consent record is never admitted to the queue — enforced in
+// AvatarGenerationService, not by UI politeness. No silent auto-consent.
+model avatar_consent_records {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id     BigInt   @db.UnsignedBigInt
+  job_id      BigInt   @db.UnsignedBigInt
+  assertions  Json
+  attested_at DateTime @default(now()) @db.Timestamp(0)
+  ip_address  String?  @db.VarChar(64)
+  user_agent  String?  @db.VarChar(512)
+  created_at  DateTime @default(now()) @db.Timestamp(0)
+  users       users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "avatar_consent_records_user_id_foreign")
+
+  @@index([user_id], map: "avatar_consent_records_user_id_index")
+  @@index([job_id], map: "avatar_consent_records_job_id_index")
 }
