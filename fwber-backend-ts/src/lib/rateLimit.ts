@@ -32,6 +32,13 @@ export interface RateLimiterOptions {
   windowMs: number;
   /** Maximum requests per window per key. */
   max: number;
+  /**
+   * Optional bucket identity override. Defaults to the client IP. Use for
+   * authenticated routes whose quota is per-account, not per-connection
+   * (e.g. avatar job creation keys on the authenticated user id so one user
+   * behind a shared NAT cannot exhaust another user's quota).
+   */
+  keyFn?: (req: Request) => string;
 }
 
 const GLOBAL_BUCKETS = new Map<string, Bucket>();
@@ -64,7 +71,7 @@ function clientKey(req: Request): string {
  * Responds 429 + Retry-After when the window is exhausted.
  */
 export function createRateLimiter(opts: RateLimiterOptions) {
-  const { name, windowMs, max } = opts;
+  const { name, windowMs, max, keyFn } = opts;
   REGISTERED_LIMITERS.set(name, opts);
 
   return function rateLimiter(req: Request, res: Response, next: NextFunction): void {
@@ -74,7 +81,7 @@ export function createRateLimiter(opts: RateLimiterOptions) {
       return;
     }
 
-    const key = `${name}:${clientKey(req)}`;
+    const key = `${name}:${keyFn ? keyFn(req) : clientKey(req)}`;
     const now = Date.now();
     const cutoff = now - windowMs;
 

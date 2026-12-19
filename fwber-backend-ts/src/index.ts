@@ -433,6 +433,12 @@ if (process.env.NODE_ENV !== "test") {
 };
 export default app;
 
+// Avatar Generation Job Worker (Phase 0 job spine) — guarded in-process
+// poller; claims avatar_generation_jobs and routes them through the provider
+// interface. No-ops under NODE_ENV=test and AVATAR_JOB_WORKER=off.
+import { startAvatarJobWorker } from "./services/AvatarGenerationService.js";
+startAvatarJobWorker();
+
 // Autonomous Protocol Heartbeat (Periodic System Integrity Check)
 import { MaintenanceService } from "./services/MaintenanceService.js";
 if (process.env.NODE_ENV !== "test") {
