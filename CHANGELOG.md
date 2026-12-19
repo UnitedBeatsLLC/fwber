@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.3.148] - 2026-12-18
+
+### Added
+- **Hard date-of-birth gate for existing accounts (Ruling 1c)** - authenticated member accounts with no DOB on file now receive `403 { error: "dob_required" }` from the global API middleware across authenticated app routes. The new `/dob-required` page provides the single DOB submission flow, validates the exact 18+ rule server-side, and writes both DOB columns only when no DOB is already stored. Auth/session, onboarding-status, config, health, public, and DOB-submission paths remain reachable so the cure cannot lock a user out.
+- **All account-creation paths covered (Ruling 3a)** - email registration remains inline-gated; wallet auto-provisioning and federated verification now land DOB-less accounts in the hard gate before app use. Merchant registration creates only a profile row for an existing gated user, federation mirrors cannot mint sessions, and no admin/invite account-creation endpoint exists. The venue portal is excluded from the member DOB regime by Robert's Dec 18 ruling.
+- **Ages rulings test suite** - `tests/AgesRulings.test.ts` adds 16 tests covering the hard gate, immutable DOB behavior, wallet and federated account creation landing in the gate, and the previously updated authenticated fixture. Backend checks are green at 81 suites / 682 tests; frontend typecheck, production build, and 14 library tests pass.
+
+### Changed
+- **Date of birth is immutable once set (Ruling 2c)** - profile, user-profile, onboarding-completion, and DOB-submission writes reject a different DOB with `409` and the message "Your date of birth is set and can't be changed here — please contact support if it needs correcting." Submitting the same DOB remains a no-op so whole-form saves keep working; a first DOB may still be set once after parse and 18+ validation. The profile UI disables the DOB fields and shows the support note when a DOB is set.
+- **DOB retrofill banner removed** - the dismissible dashboard banner is deleted because Ruling 1c replaces it with the non-bypassable gate for accounts without a DOB.
+
+### Fixed
+- **DOB day-drop in onboarding and profile editors** - a shared frontend date-of-birth normalizer now converts API ISO datetimes to strict `YYYY-MM-DD` before form state is derived, so the stored day is no longer lost when month/day/year controls are populated. Five unit tests pin the ISO-datetime regression.
+
+### Known boundary
+- The Socket.io handshake authenticates over the websocket upgrade rather than HTTP `/api`, so the new HTTP middleware does not gate live socket handshakes for a DOB-less account. Every HTTP app read/write is gated; closing the socket leg is a separate pass.
+
 ## [2.3.147] - 2026-12-18
 
 ### Added

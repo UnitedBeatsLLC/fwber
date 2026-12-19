@@ -1,3 +1,16 @@
+## Session 2026-12-18 (FWBer main) - v2.3.148: ages rulings 1c, 2c, and 3a
+
+**What shipped**
+- Ruling 1c: `fwber-backend-ts/src/middleware/dob-gate.ts` is mounted globally on `/api` before route mounts. It verifies member Bearer JWTs, loads the profile DOB, and returns `403 { error: "dob_required" }` when no DOB is stored. Auth/session, two-factor challenge, exact onboarding-status, DOB submission, config, health, and public paths remain exempt; absent, invalid, expired, revoked, not-found, and non-member-scope tokens pass through to route auth. The frontend `DobGate` redirects DOB-less users to `/dob-required`; the former `DobRetrofillBanner` component and dashboard mount are removed.
+- Ruling 2c: shared `enforceDobImmutability` behavior covers profile POST/PUT, user-profile PUT, onboarding completion, and the DOB endpoint. A different DOB returns `409` with the support-correction message; the same DOB is a no-op; a null stored DOB can be set once after parsing and 18+ validation. The UI locks DOB controls and displays the support note when set. The shared frontend DOB normalizer fixes the ISO-datetime day-drop defect in onboarding and profile editors.
+- Ruling 3a: email registration remains inline-gated. Wallet auto-provisioning and federated verification create DOB-less accounts that land in the 1c gate, proven end-to-end by tests. Merchant registration is row-only for an existing gated user; federation mirrors cannot mint sessions; no admin/invite creation endpoint exists. Venue accounts are excluded by Robert's Dec 18 ruling because the DOB regime governs member accounts only.
+- Checks on the release tree: backend full jest green (81 suites / 682 tests); frontend `tsc --noEmit` clean, production build green including `/dob-required`, and library tests 14/14.
+- No schema migration and no environment changes. Version 2.3.148 across the 9 manifests.
+
+**Ops notes (v2.3.148 deploy)**
+- Robert authorized this deploy on Dec 18, 2026. Phase 1 lands the bump on GitHub main only; Phase 2 uses deploy-only box discipline: rollback tag, geo target rebuild first for disk headroom, fetch + `reset --hard origin/main`, backend `npm ci` before any backend restart, Prisma generate + TypeScript build, frontend deploy script, backend restart last, and `pm2 save`.
+- Known boundary: the Socket.io handshake authenticates outside HTTP `/api`; this release gates all HTTP app reads/writes but not live socket handshakes for a DOB-less account. Closing that leg is a separate pass if Robert wants it.
+
 ## Session 2026-12-18 (FWBer main) - v2.3.147: ages - DOB required at registration, hard 18+ gate
 
 **What shipped**

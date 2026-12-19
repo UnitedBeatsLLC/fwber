@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.147 "Ages: DOB required at registration, hard 18+ gate"
+## Current Version: 2.3.148 "Ages rulings: hard DOB gate, immutable DOB, all creation paths gated"
 
 **Last Updated:** 2026-12-10
 
