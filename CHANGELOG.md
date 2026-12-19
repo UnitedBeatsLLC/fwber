@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.3.151] - 2026-12-19
+
+### Added
+- **Avatar generation pipeline — Phase 0: job spine + status honesty** - avatar generation is now a tracked job, not a synchronous request. New `avatar_generation_jobs` and `avatar_consent_records` tables (additive migration `prisma/sql/0001_avatar_generation_jobs.sql`); a DB-backed queue with worker leases/heartbeats, per-attempt timeouts, bounded attempts with backoff, and dead-lettering that preserves the job row and writes a `failed_jobs` row (never a stuck spinner, never a silent failure). Consent is the only path to `queued` — no silent auto-consent; photo mode requires the self-attestation record (R1), and reference-photo ownership is verified at job creation. DOB is re-checked at queue admission, on top of the global gate.
+- **Vendor-neutral provider interface** - generation routes through a capability-declaring provider interface (fal, Replicate, OpenAI, local SVG studio). The provider / model / LoRA selections the form has always offered are now honored — or explicitly reported as unsupported at creation time with a specific error, instead of silently ignored. Substitution is labeled: `provider_actual` is recorded on the job and named in the UI and the completion payload. Training use is `never` for every provider.
+- **`avatar_generated` emission + notification** - completion now fires the `avatar_generated` socket event the frontend has always listened for (no backend code emitted it before), plus a notifications row ("Your AI avatar is ready").
+- **Rate limit on job creation** - 20 jobs/hour per user (the rate limiter gained per-user keying; it was IP-keyed only).
+
+### Changed
+- **Fire-and-forget generation retired** - `POST /api/physical-profile/avatar/request` now creates a job (202 + job) like every other generation path; no generation path exists outside the job spine. Both generate endpoints return 202 + the serialized job; the frontend polls job state and renders the real states (queued / delayed / generating / auto-retry / failed with a plain-language message).
+
 ## [2.3.150] - 2026-12-18
 
 ### Removed

@@ -1,3 +1,15 @@
+## Session 2026-12-19 (FWBer main) - v2.3.151: avatar pipeline Phase 0 (job spine)
+
+**What shipped**
+- **Job spine (commits 60b66fef, 483c0a06)** - `avatar_generation_jobs` + `avatar_consent_records` (additive schema); DB-backed queue (150s lease, 20s heartbeat, per-user 1 / global 3 concurrency, stale-claim sweep, 3 attempts with backoff, dead-lettering preserving the job row + a `failed_jobs` row). Consent records are the only path to `queued`; photo mode requires the R1 self-attestation, logged to `security_events`; DOB re-checked at queue admission. Jobs queued >15 min surface a computed `delayed` display state.
+- **Provider interface (commit 2572113a)** - vendor-neutral interface with declared capabilities and contractual per-attempt timeouts; unsupported provider/model/LoRA selections are specific 400s at creation; substitution is labeled via `provider_actual` in the job, the socket payload, and the UI. Local SVG studio extracted verbatim to `lib/avatar-studio.ts`.
+- **Emission + rate limit** - completion fires `avatar_generated` via `pushToUser` plus a notifications row (first backend emission of that event); job creation capped at 20/hour per user (`rateLimit.ts` gained an optional `keyFn`).
+- **Frontend (commit 47530a5b)** - consent attestations gate the Generate button; 2.5s job polling; the generating step renders real job states; the preview names the actual provider.
+- Tests (commit b1d7dcf8): backend 84 suites / 723 tests green (+41 Phase 0: queue, provider interface, per-user limiter). Phase boundaries held: storage mirror/classification/review gate are Phase 1; true image-to-image is Phase 2; pricing (R2 metering) is Phase 1's hook — generation is still free, rate-limited only.
+
+**Ops notes (v2.3.151 deploy)**
+- Approved by Robert Dec 19, 2026 ("deploy word continue deploy continue"). Deploy-window order matters: rollback tag → fetch + `reset --hard origin/main` → **apply `fwber-backend-ts/prisma/sql/0001_avatar_generation_jobs.sql` to the app MySQL and verify both tables exist BEFORE any backend restart** (the box baselines migrations from the schema; the SQL file is the reliable path) → backend `npm ci` → `prisma generate` → `tsc` → frontend deploy script → backend restart last → `pm2 save`, confirming the `[AvatarJobs] generation worker started` log line. No `.env.production` changes.
+
 ## Session 2026-12-18 (FWBer main) - v2.3.150: one UI + features enabled + gate-reload fix
 
 **What shipped**
