@@ -18,6 +18,11 @@ import {
 } from 'lucide-react'
 import Image from 'next/image'
 import { api } from '@/lib/api/client'
+import {
+  generationErrorMessage,
+  resolveProviderSelection,
+  type AvatarProviderInfo,
+} from '@/lib/avatar-generation'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useWebSocket } from '@/lib/hooks/use-websocket'
 import { useAuth } from '@/lib/auth-context'
@@ -73,10 +78,8 @@ interface AvatarGalleryPhoto {
   }
 }
 
-interface ProviderConfig {
+interface ProviderConfig extends AvatarProviderInfo {
   model: string
-  api_key?: string
-  api_token?: string
 }
 
 type GenerationMode = 'traits' | 'photo'
@@ -102,7 +105,12 @@ export default function AvatarGenerationFlow({
 
   // Provider settings
   const [providers, setProviders] = useState<Record<string, ProviderConfig>>({})
-  const [selectedProvider, setSelectedProvider] = useState<string>('dalle')
+  // No provider is pre-selected until /avatar/providers answers: the
+  // initial selection resolves to an AVAILABLE provider (see
+  // resolveProviderSelection in lib/avatar-generation.ts). Hardcoding a
+  // default here pre-selected 'dalle' even on deployments where it is
+  // unavailable, so the user's first action hit a dead provider.
+  const [selectedProvider, setSelectedProvider] = useState<string>('')
   const [customModel, setCustomModel] = useState<string>('')
   const [loraScale, setLoraScale] = useState<number>(0.8)
   const [showReferralModal, setShowReferralModal] = useState(false)
@@ -230,7 +238,10 @@ export default function AvatarGenerationFlow({
         const provRes = await api.get<{ providers: Record<string, ProviderConfig> }>(
           '/avatar/providers'
         )
-        setProviders((provRes as any)?.data?.providers || (provRes as any)?.providers || {})
+        const fetched: Record<string, ProviderConfig> =
+          (provRes as any)?.data?.providers || (provRes as any)?.providers || {}
+        setProviders(fetched)
+        setSelectedProvider((prev) => resolveProviderSelection(fetched, prev) ?? prev)
       } catch (e) {
         console.error('Failed to fetch providers', e)
       }
@@ -270,7 +281,9 @@ export default function AvatarGenerationFlow({
         ...profileData,
         style,
         sexy_boost: sexyBoost,
-        provider: selectedProvider,
+        // Omit rather than send an empty selection (providers not loaded
+        // yet): the backend's auto resolution then applies.
+        ...(selectedProvider ? { provider: selectedProvider } : {}),
         consent: consentPayload(),
       }
 
@@ -281,7 +294,10 @@ export default function AvatarGenerationFlow({
     },
     onSuccess: handleJobCreated,
     onError: (err: any) => {
-      setError(err.response?.data?.message || 'Failed to generate avatar')
+      // The server's own refusal message, verbatim (see
+      // lib/avatar-generation.ts) — the generic text is only the
+      // last-resort fallback when no message arrives.
+      setError(generationErrorMessage(err, 'Failed to generate avatar'))
       setStep('style')
     },
   })
@@ -294,7 +310,7 @@ export default function AvatarGenerationFlow({
         photo_id: photoId,
         style,
         sexy_boost: sexyBoost,
-        provider: selectedProvider,
+        ...(selectedProvider ? { provider: selectedProvider } : {}),
         consent: consentPayload(),
       }
 
@@ -305,7 +321,7 @@ export default function AvatarGenerationFlow({
     },
     onSuccess: handleJobCreated,
     onError: (err: any) => {
-      setError(err.response?.data?.message || 'Failed to generate avatar from photo')
+      setError(generationErrorMessage(err, 'Failed to generate avatar from photo'))
       setStep('style')
     },
   })
@@ -1014,9 +1030,10 @@ export default function AvatarGenerationFlow({
                     className="w-full rounded-md border border-border px-3 py-2 dark:border-border"
                     title="Select AI Provider"
                   >
-                    {Object.keys(providers).map((p) => (
+                    {Object.entries(providers).map(([p, info]) => (
                       <option key={p} value={p}>
-                        {p.charAt(0).toUpperCase() + p.slice(1)}
+                        {info?.label || p.charAt(0).toUpperCase() + p.slice(1)}
+                        {info?.available === false ? ' — unavailable' : ''}
                       </option>
                     ))}
                   </select>
