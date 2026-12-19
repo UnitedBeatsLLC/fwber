@@ -107,6 +107,28 @@ export default function AvatarGenerationFlow({
   const [loraScale, setLoraScale] = useState<number>(0.8)
   const [showReferralModal, setShowReferralModal] = useState(false)
 
+  // Consent attestations (pipeline Stage 2): a generation job is only
+  // admitted to the queue with a complete consent record — no silent
+  // auto-consent. These checkboxes are that record's UI.
+  const [consentSelf, setConsentSelf] = useState(false)
+  const [consentReference, setConsentReference] = useState(false)
+  const [consentMarking, setConsentMarking] = useState(false)
+
+  // Job spine (Phase 0): generation is a durable server-side job. The flow
+  // holds the job id and polls its status; the socket event remains a
+  // fast-path, the poll is the guarantee.
+  const [activeJobId, setActiveJobId] = useState<number | null>(null)
+  const [completionNote, setCompletionNote] = useState<string | null>(null)
+
+  const consentComplete =
+    consentSelf && consentMarking && (mode === 'traits' || consentReference)
+
+  const consentPayload = () => ({
+    depicts_self_or_fictional: consentSelf,
+    ai_marking_ack: consentMarking,
+    ...(mode === 'photo' ? { reference_subject_self: consentReference } : {}),
+  })
+
   const { user } = useAuth()
   const { messages, clearMessages } = useWebSocket()
 
@@ -180,8 +202,13 @@ export default function AvatarGenerationFlow({
         if (data?.url) {
           setGeneratedAvatar(data.url)
           setGeneratedPhotoId(data.photo_id)
+          const notes: string[] = []
+          if (data.provider_actual_label) notes.push(`Generated with ${data.provider_actual_label}.`)
+          if (data.message) notes.push(data.message)
+          setCompletionNote(notes.length > 0 ? notes.join(' ') : null)
           setStep('preview')
           setError(null)
+          setActiveJobId(null)
         }
       }
     }
@@ -211,7 +238,32 @@ export default function AvatarGenerationFlow({
     fetchProviders()
   }, [])
 
-  // Traits-based generation
+  // Job creation succeeded (HTTP 202): the generation now runs server-side
+  // as a durable job. Track it by id; the poll below (and the socket event)
+  // drive the preview/failure transitions. A job that comes back still
+  // waiting on consent names exactly which assertions are missing.
+  const handleJobCreated = (data: any) => {
+    const body = data?.data ?? data
+    if (body?.status === 'consent_pending') {
+      const missing = (body?.missing_assertions || [])
+        .map((a: any) => a.label)
+        .filter(Boolean)
+        .join(' ')
+      setError(
+        missing
+          ? `Consent is incomplete. Still needed: ${missing}`
+          : 'Consent is incomplete. Please review the attestations and try again.'
+      )
+      setStep('style')
+      return
+    }
+    if (body?.job_id) {
+      setActiveJobId(body.job_id)
+      setError(null)
+    }
+  }
+
+  // Traits-based generation (creates a job)
   const generateMutation = useMutation({
     mutationFn: async (profileData: PhysicalProfile) => {
       const payload: Record<string, unknown> = {
@@ -219,6 +271,7 @@ export default function AvatarGenerationFlow({
         style,
         sexy_boost: sexyBoost,
         provider: selectedProvider,
+        consent: consentPayload(),
       }
 
       if (customModel) payload.model = customModel
@@ -226,42 +279,70 @@ export default function AvatarGenerationFlow({
 
       return await api.post('/avatar/generate', payload)
     },
-    onSuccess: (data: any) => {
-      if (data.avatar_url) {
-        setGeneratedAvatar(data.avatar_url)
-        setGeneratedPhotoId(data.photo_id)
-        setStep('preview')
-        setError(null)
-      }
-    },
+    onSuccess: handleJobCreated,
     onError: (err: any) => {
       setError(err.response?.data?.message || 'Failed to generate avatar')
-      setStep('profile')
+      setStep('style')
     },
   })
 
-  // Photo-based generation (img2img)
+  // Photo-based generation (creates a job; reference conditioning is
+  // traits-prompt based in Phase 0 — true image-to-image is Phase 2)
   const generateFromPhotoMutation = useMutation({
     mutationFn: async (photoId: number) => {
-      return await api.post('/avatar/generate-from-photo', {
+      const payload: Record<string, unknown> = {
         photo_id: photoId,
         style,
         sexy_boost: sexyBoost,
         provider: selectedProvider,
-      })
-    },
-    onSuccess: (data: any) => {
-      if (data.avatar_url) {
-        setGeneratedAvatar(data.avatar_url)
-        setStep('preview')
-        setError(null)
+        consent: consentPayload(),
       }
+
+      if (customModel) payload.model = customModel
+      if (selectedProvider === 'replicate') payload.lora_scale = loraScale
+
+      return await api.post('/avatar/generate-from-photo', payload)
     },
+    onSuccess: handleJobCreated,
     onError: (err: any) => {
       setError(err.response?.data?.message || 'Failed to generate avatar from photo')
       setStep('style')
     },
   })
+
+  // Poll the active job while the generating step is up. This is what makes
+  // a generation survive a closed tab: the job completes server-side, and
+  // its state (including failure states with plain-language reasons) is
+  // always renderable — never an indefinite spinner.
+  const jobQuery = useQuery({
+    queryKey: ['avatar-job', activeJobId],
+    queryFn: async (): Promise<any> => {
+      return await api.get(`/avatar/jobs/${activeJobId}`)
+    },
+    enabled: step === 'generating' && activeJobId !== null,
+    refetchInterval: 2500,
+  })
+
+  const liveJob: any = (jobQuery.data as any)?.job ?? (jobQuery.data as any)?.data?.job ?? null
+
+  useEffect(() => {
+    if (!liveJob || step !== 'generating') return
+    if (liveJob.status === 'completed' && liveJob.output?.url) {
+      setGeneratedAvatar(liveJob.output.url)
+      setGeneratedPhotoId(liveJob.output.photo_id)
+      const notes: string[] = []
+      if (liveJob.provider_actual_label) notes.push(`Generated with ${liveJob.provider_actual_label}.`)
+      if (liveJob.user_message) notes.push(liveJob.user_message)
+      setCompletionNote(notes.length > 0 ? notes.join(' ') : null)
+      setStep('preview')
+      setError(null)
+      setActiveJobId(null)
+    } else if (liveJob.status === 'failed_terminal' || liveJob.status === 'dead_lettered') {
+      setError(liveJob.user_message || 'Avatar generation failed. Please try again.')
+      setActiveJobId(null)
+      setStep('style')
+    }
+  }, [liveJob, step])
 
   const acceptMutation = useMutation({
     mutationFn: async () => {
@@ -974,6 +1055,47 @@ export default function AvatarGenerationFlow({
                 )}
               </div>
 
+              <div className="space-y-2 rounded-lg border border-border p-4">
+                <p className="text-sm font-medium text-foreground dark:text-muted-foreground">
+                  Before generating, please confirm:
+                </p>
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={consentSelf}
+                    onChange={(e) => setConsentSelf(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    This avatar depicts me, or is a fictional character who does not depict an
+                    identifiable real person.
+                  </span>
+                </label>
+                {mode === 'photo' && (
+                  <label className="flex cursor-pointer items-start gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={consentReference}
+                      onChange={(e) => setConsentReference(e.target.checked)}
+                      className="mt-0.5"
+                    />
+                    <span>The reference photo depicts me.</span>
+                  </label>
+                )}
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={consentMarking}
+                    onChange={(e) => setConsentMarking(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    I understand AI avatars are marked as AI-generated and do not count as a real
+                    photo or photo verification.
+                  </span>
+                </label>
+              </div>
+
               <div className="flex justify-between">
                 <button type="button"
                   onClick={() => setStep('profile')}
@@ -983,15 +1105,24 @@ export default function AvatarGenerationFlow({
                 </button>
                 <button type="button"
                   onClick={handleGenerate}
-                  className="rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 px-6 py-3 font-medium text-white shadow-lg transition-all hover:from-purple-700 hover:to-pink-700"
+                  disabled={!consentComplete}
+                  className="rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 px-6 py-3 font-medium text-white shadow-lg transition-all hover:from-purple-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {sexyBoost ? '🔥 Generate Stylized Avatar' : 'Generate Avatar'}
                 </button>
               </div>
+              {!consentComplete && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Tick the confirmations above to enable generation — your attestation is recorded
+                  with the job.
+                </p>
+              )}
             </div>
           )}
 
-          {/* Step 3: Generating */}
+          {/* Step 3: Generating (a durable server-side job — its live state
+              is rendered below; you can leave and find the result in your
+              gallery, it never just spins forever) */}
           {step === 'generating' && (
             <div className="py-12 text-center">
               <Loader2 className="mx-auto mb-4 h-16 w-16 animate-spin text-purple-600" />
@@ -1003,6 +1134,32 @@ export default function AvatarGenerationFlow({
                   ? 'Our AI is creating a stunning, head-turning version of you...'
                   : 'Our AI is creating a unique avatar based on your profile...'}
               </p>
+              {liveJob && (
+                <div className="mx-auto mt-6 max-w-md space-y-1 text-sm text-muted-foreground">
+                  {liveJob.display_status === 'delayed' && (
+                    <p>
+                      Still queued — the generators are busy. Your job is safe and will run; you
+                      can leave this page and find the result in your gallery.
+                    </p>
+                  )}
+                  {liveJob.status === 'queued' && liveJob.display_status !== 'delayed' && (
+                    <p>Queued — waiting for a generation slot…</p>
+                  )}
+                  {(liveJob.status === 'routing' || liveJob.status === 'generating') && (
+                    <p>
+                      Generating with{' '}
+                      {liveJob.provider_requested_label || 'the best available provider'}…
+                    </p>
+                  )}
+                  {liveJob.status === 'failed_retryable' && (
+                    <p>
+                      Hit a temporary problem — retrying automatically (attempt {liveJob.attempts}{' '}
+                      of {liveJob.max_attempts}).
+                    </p>
+                  )}
+                  {liveJob.user_message && <p>{liveJob.user_message}</p>}
+                </div>
+              )}
               <div className="mt-8 flex justify-center gap-2">
                 <div className="h-2 w-2 animate-bounce rounded-full bg-purple-600" />
                 <div className="h-2 w-2 animate-bounce rounded-full bg-purple-600 delay-150" />
@@ -1022,6 +1179,9 @@ export default function AvatarGenerationFlow({
                   Review your AI-generated avatar. You can regenerate if you&apos;d like a different
                   result.
                 </p>
+                {completionNote && (
+                  <p className="mt-2 text-sm font-medium text-purple-600">{completionNote}</p>
+                )}
               </div>
 
               <div className="flex justify-center">
