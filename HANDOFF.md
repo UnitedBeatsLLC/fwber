@@ -1,3 +1,14 @@
+## Session 2026-12-18 (FWBer main) - v2.3.149: dob-gate session-wipe fix
+
+**What shipped**
+- One fix on top of v2.3.148 (commit 291565dc): the frontend API client treated the DOB gate's `403 { error: "dob_required" }` as a dead session — `ApiError.isAuthError` was true for any 403, so the request handler cleared the stored token/user and redirected to `/login?reason=session_expired`. A DOB-less user's first authenticated bootstrap call destroyed their session (verified live on v2.3.148, 8/8 attempts), and the DobGate guard never got a living session to route to `/dob-required`. The API-layer gate itself behaved correctly throughout; Robert's DOB-holding account was unaffected.
+- The fix is a carve-out, not a refactor: new pure predicates in `fwber-frontend/lib/api/dob-gate-error.ts` (`isDobGateError`, `shouldClearSession`, `isDobGateAllowedPath`, `dobGateRedirectPath`); `ApiError.isAuthError` now delegates to `shouldClearSession`; the request handler checks the gate case first — never clears token/storage, never redirects to session_expired, routes to `/dob-required` in the browser unless already on a gated-reachable surface, and rethrows as an ordinary error. Genuine 401s and non-gate 403s keep the exact previous behavior.
+- Checks: `lib/__tests__/dob-gate-error.test.ts` adds 7 tests pinning the carve-out; frontend library suite 21/21, `tsc` clean, production build green. Backend untouched (AgesRulings suite re-run green, 16/16).
+- No schema migration and no environment changes. Version 2.3.149 across the 9 manifests.
+
+**Ops notes (v2.3.149 deploy)**
+- Class B preapproved release (staging summary shown to Robert; `~/workspace/procedures/PREAPPROVALS.md`). Phase 2 uses deploy-only box discipline: rollback tag, fetch + `reset --hard origin/main`, backend `npm ci` before any backend restart, Prisma generate + TypeScript build, frontend deploy script, backend restart last, and `pm2 save`. Post-deploy browser pass covers the seeded DOB-less account's route to `/dob-required`.
+
 ## Session 2026-12-18 (FWBer main) - v2.3.148: ages rulings 1c, 2c, and 3a
 
 **What shipped**

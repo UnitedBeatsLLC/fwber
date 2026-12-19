@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.148 "Ages rulings: hard DOB gate, immutable DOB, all creation paths gated"
+## Current Version: 2.3.149 "Ages fix: dob_required gate response no longer wipes the session"
 
 **Last Updated:** 2026-12-10
 

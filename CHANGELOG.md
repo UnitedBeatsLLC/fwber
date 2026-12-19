@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.149] - 2026-12-18
+
+### Fixed
+- **dob_required gate 403 no longer wipes the session (frontend API client)** - v2.3.148's hard DOB gate answers gated endpoints with `403 { error: "dob_required" }`, but `lib/api/client.ts` treated every 403 as a dead session: it cleared the stored token/user and redirected to `/login?reason=session_expired`, so a DOB-less user's first authenticated bootstrap call destroyed their session before the DobGate guard could route them to the DOB form (verified live on v2.3.148: login → session_expired on every attempt; DOB-holding accounts unaffected). The client now recognizes the gate's exact error shape via new pure predicates in `lib/api/dob-gate-error.ts`: a gate 403 never clears the session and never produces `session_expired`; in the browser it routes the user to `/dob-required` (skipping surfaces already reachable while gated, so no redirect loops) and surfaces as an ordinary error. Genuine 401s and non-gate 403s keep the exact previous session-clearing behavior. Seven unit tests pin the carve-out; frontend library suite 21/21, typecheck clean, production build green. Backend unchanged in this release.
+
 ## [2.3.148] - 2026-12-18
 
 ### Added
