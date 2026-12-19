@@ -46,7 +46,7 @@ function buildCspWithNonce(nonce: string): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: blob: https://api.fwber.online https://*.amazonaws.com https://*.cloudfront.net https://oaidalleapiprodscus.blob.core.windows.net https://*.googleapis.com https://api.dicebear.com https://*.dicebear.com",
     "font-src 'self' https://fonts.gstatic.com https://fonts.googleapis.com",
-    "connect-src 'self' https://api.fwber.online wss://ws.fwber.online wss://ws.fwber.online/socket.io/ https://*.sentry.io https://www.fwber.online https://api.stripe.com https://nominatim.openstreetmap.org",
+    "connect-src 'self' https://api.fwber.online https://*.sentry.io https://www.fwber.online https://api.stripe.com https://nominatim.openstreetmap.org",
     "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
     "frame-ancestors 'self' https://fwber.online https://www.fwber.online",
     "media-src 'self' blob:",

@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import crypto from 'crypto';
 import { sendNotificationEmail } from '../lib/email.js';
 import { checkAndUnlockAchievements } from '../lib/achievements.js';
+import { enforceDobImmutability } from '../lib/dob.js';
 
 const router = Router();
 
@@ -112,6 +113,16 @@ router.put('/profile', authenticate, async (req: any, res) => {
     }
 
     const existing = await prisma.user_profiles.findFirst({ where: { user_id: userId } });
+    // Ruling 2c (Robert, Dec 18, 2026): DOB is immutable once set — this
+    // editor path enforces it exactly like /api/profile does.
+    const dobCheck = enforceDobImmutability(existing, data);
+    if (!dobCheck.ok) {
+      return res.status(dobCheck.status).json({ message: dobCheck.message });
+    }
+    if (dobCheck.strip) {
+      delete data.date_of_birth;
+      delete data.birthdate;
+    }
     const updatedProfile = existing
       ? await prisma.user_profiles.update({ where: { id: existing.id }, data })
       : await prisma.user_profiles.create({ data: { user_id: userId, created_at: new Date(), ...data } });

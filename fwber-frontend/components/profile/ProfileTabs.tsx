@@ -41,6 +41,8 @@ interface ProfileTabsProps {
   deletePhoto: (index: number) => void;
   handleVoiceUpload?: (file: File) => void;
   handleVoiceDelete?: () => void;
+  /** Ruling 2c: a stored DOB renders the Basic Info DOB selects locked. */
+  dobLocked?: boolean;
 }
 
 const TAB_ITEMS = [
@@ -72,6 +74,7 @@ export default function ProfileTabs({
   deletePhoto,
   handleVoiceUpload,
   handleVoiceDelete,
+  dobLocked,
 }: ProfileTabsProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -126,7 +129,7 @@ export default function ProfileTabs({
         </div>
 
         <TabsContent value="basic">
-          <BasicInformation formData={formData} handleInputChange={handleInputChange} handleLocationChange={handleLocationChange} />
+          <BasicInformation formData={formData} handleInputChange={handleInputChange} handleLocationChange={handleLocationChange} dobLocked={dobLocked} />
         </TabsContent>
         <TabsContent value="bio">
           <Bio

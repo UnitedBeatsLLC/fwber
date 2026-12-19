@@ -9,9 +9,6 @@ import { ProfileSearch } from '@/components/ProfileSearch'
 import { ConnectionStatusBadge } from './realtime/PresenceComponents'
 import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from '@/components/ThemeToggle'
-// Parity/superior mode switch lives in the main shell (not just subpage nav) so the
-// standard/advanced flip is reachable from every primary surface (PARITY_SPEC.md §5).
-import { ParityToggle } from '@/components/ParityToggle'
 import {
   type LucideIcon,
   Menu,
@@ -342,7 +339,6 @@ export default function AppHeader({ title = 'FWBer', showNav = true }: AppHeader
 
           <div className="flex shrink-0 items-center gap-2 lg:gap-3">
             <ThemeToggle />
-            <ParityToggle />
             <NotificationBell />
 
             <div className="hidden items-center gap-2 lg:flex">

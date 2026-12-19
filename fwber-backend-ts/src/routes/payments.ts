@@ -4,6 +4,16 @@ import Stripe from 'stripe';
 import prisma from '../lib/prisma.js';
 
 const router = Router();
+
+// GET /api/payments — router root. This router mounts only POST routes
+// (checkout, gated; the Stripe webhook, public by design and protected by
+// Stripe signature verification), so a bare GET /api/payments fell through
+// to the /api catch-all in index.ts and answered anonymous callers
+// `200 []`. Gate the root with `authenticate` like sibling routers; a GET
+// route cannot affect the POST webhook.
+router.get('/', authenticate, async (_req: any, res) => {
+  return res.json([]);
+});
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY, {
   apiVersion: '2025-01-27' as any,
 }) : null;

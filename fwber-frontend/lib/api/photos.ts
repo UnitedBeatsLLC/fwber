@@ -39,9 +39,19 @@ export interface PhotoReorderRequest {
 }
 
 class PhotoAPI {
-  // Get all photos for the current user
-  async getPhotos(): Promise<Photo[]> {
-    const response: any = await apiClient.get<{ success: boolean; data: Photo[]; count: number }>('/photos')
+  // Get all photos for the current user.
+  // An explicit token may be passed (the usePhotos bootstrap path does):
+  // like getUserProfile/getOnboardingStatus, that makes the call immune
+  // to the API client's ambient-token timing in the post-login bootstrap
+  // window — a tokenless call is answered 401 'Authentication required'
+  // by the backend, which the reload defect (v2.3.149) turned into a
+  // session wipe for DOB-gated users. Callers without a token keep the
+  // ambient behavior, unchanged.
+  async getPhotos(token?: string): Promise<Photo[]> {
+    const response: any = await apiClient.get<{ success: boolean; data: Photo[]; count: number }>(
+      '/photos',
+      token ? { headers: { 'Authorization': `Bearer ${token}` } } : undefined,
+    )
     // Backend returns { success, data, count } format
     return Array.isArray(response.data?.data) ? response.data.data : []
   }
@@ -246,7 +256,7 @@ export function usePhotos() {
     setError(null)
     
     try {
-      const photoData = await photoAPI.getPhotos()
+      const photoData = await photoAPI.getPhotos(token ?? storedToken ?? undefined)
       setPhotos(photoData)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch photos')

@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Check,
   X,
-  Settings,
   Image as ImageIcon,
   Lock,
   Share2,
@@ -106,7 +105,6 @@ export default function AvatarGenerationFlow({
   const [selectedProvider, setSelectedProvider] = useState<string>('dalle')
   const [customModel, setCustomModel] = useState<string>('')
   const [loraScale, setLoraScale] = useState<number>(0.8)
-  const [showAdvanced, setShowAdvanced] = useState(false)
   const [showReferralModal, setShowReferralModal] = useState(false)
 
   const { user } = useAuth()
@@ -924,70 +922,57 @@ export default function AvatarGenerationFlow({
                 </div>
               )}
 
-              {/* Advanced Settings Toggle */}
-              <div className="border-t pt-4">
-                <button type="button"
-                  onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground dark:text-foreground"
-                >
-                  <Settings className="h-4 w-4" />
-                  {showAdvanced ? 'Hide Advanced Settings' : 'Show Advanced Settings'}
-                </button>
-              </div>
+              <div className="space-y-4 rounded-lg bg-muted p-4 dark:bg-background">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-foreground dark:text-muted-foreground">
+                    AI Provider
+                  </label>
+                  <select
+                    value={selectedProvider}
+                    onChange={(e) => setSelectedProvider(e.target.value)}
+                    className="w-full rounded-md border border-border px-3 py-2 dark:border-border"
+                    title="Select AI Provider"
+                  >
+                    {Object.keys(providers).map((p) => (
+                      <option key={p} value={p}>
+                        {p.charAt(0).toUpperCase() + p.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              {showAdvanced && (
-                <div className="space-y-4 rounded-lg bg-muted p-4 dark:bg-background">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-foreground dark:text-muted-foreground">
+                    Model / Version
+                  </label>
+                  <input
+                    type="text"
+                    value={customModel}
+                    onChange={(e) => setCustomModel(e.target.value)}
+                    placeholder={providers[selectedProvider]?.model || 'Default Model'}
+                    className="w-full rounded-md border border-border px-3 py-2 dark:border-border"
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">Leave empty to use default.</p>
+                </div>
+
+                {selectedProvider === 'replicate' && (
                   <div>
                     <label className="mb-1 block text-sm font-medium text-foreground dark:text-muted-foreground">
-                      AI Provider
-                    </label>
-                    <select
-                      value={selectedProvider}
-                      onChange={(e) => setSelectedProvider(e.target.value)}
-                      className="w-full rounded-md border border-border px-3 py-2 dark:border-border"
-                      title="Select AI Provider"
-                    >
-                      {Object.keys(providers).map((p) => (
-                        <option key={p} value={p}>
-                          {p.charAt(0).toUpperCase() + p.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-foreground dark:text-muted-foreground">
-                      Model / Version
+                      LoRA Scale ({loraScale})
                     </label>
                     <input
-                      type="text"
-                      value={customModel}
-                      onChange={(e) => setCustomModel(e.target.value)}
-                      placeholder={providers[selectedProvider]?.model || 'Default Model'}
-                      className="w-full rounded-md border border-border px-3 py-2 dark:border-border"
+                      type="range"
+                      aria-label="LoRA Scale"
+                      min="0"
+                      max="1"
+                      step="0.1"
+                      value={loraScale}
+                      onChange={(e) => setLoraScale(parseFloat(e.target.value))}
+                      className="w-full"
                     />
-                    <p className="mt-1 text-xs text-muted-foreground">Leave empty to use default.</p>
                   </div>
-
-                  {selectedProvider === 'replicate' && (
-                    <div>
-                      <label className="mb-1 block text-sm font-medium text-foreground dark:text-muted-foreground">
-                        LoRA Scale ({loraScale})
-                      </label>
-                      <input
-                        type="range"
-                        aria-label="LoRA Scale"
-                        min="0"
-                        max="1"
-                        step="0.1"
-                        value={loraScale}
-                        onChange={(e) => setLoraScale(parseFloat(e.target.value))}
-                        className="w-full"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
 
               <div className="flex justify-between">
                 <button type="button"

@@ -12,6 +12,11 @@ import type {
   ErrorResponse,
   PaginatedResponse,
 } from './types';
+import {
+  dobGateRedirectPath,
+  isDobGateError,
+  shouldClearSession,
+} from './dob-gate-error';
 
 // Ensure BASE_URL hits the backend API directly
 const getBaseUrl = () => {
@@ -74,8 +79,21 @@ export class ApiError extends Error implements ApiErrorResponse {
     }
   }
 
+  /**
+   * True when this 403 is the DOB gate's `dob_required` refusal
+   * (Ruling 1c). The session is VALID — the account is held at the gate
+   * until it provides a date of birth — so this must never be treated
+   * as an auth error: no session clearing, no session_expired redirect.
+   */
+  get isDobGateError(): boolean {
+    return isDobGateError(this.status, this.data);
+  }
+
   get isAuthError(): boolean {
-    return this.status === 401 || this.status === 403;
+    // The session-clearing decision, shared with the request handler:
+    // genuine 401s and non-gate 403s are auth errors; the gate's
+    // dob_required 403 is explicitly NOT (see ./dob-gate-error).
+    return shouldClearSession(this.status, this.data);
   }
 
   get isNotFound(): boolean {
@@ -259,7 +277,31 @@ async function request<T>(
 
         // Don't retry client errors (except 429 rate limit) or auth errors
         if ((apiError.isClientError && !apiError.isRateLimitError) || apiError.isAuthError) {
-          // If auth error in browser, clear storage and redirect
+          // DOB gate carve-out (Ruling 1c): a dob_required 403 means the
+          // session is valid but the account has no date of birth on
+          // file. NEVER clear the session for it and NEVER send the user
+          // to /login?reason=session_expired — instead route them to the
+          // gate page (unless they're already on a surface reachable
+          // while gated) and let the request fail as an ordinary error
+          // so callers can settle.
+          if (apiError.isDobGateError && typeof window !== 'undefined') {
+            const redirect = dobGateRedirectPath(
+              window.location.pathname,
+              apiError.status,
+              apiError.data
+            );
+            if (redirect) {
+              window.location.href = redirect;
+            }
+            throw apiError;
+          }
+          // If auth error in browser, clear storage and redirect.
+          // isAuthError (via shouldClearSession) is also false for the
+          // no-token 401 ('Authentication required') — the backend never
+          // received a token, so despite hadAuthHeader the response is a
+          // bootstrap/transport timing failure, not session death, and
+          // the error simply throws above as an ordinary error. (Reload
+          // defect, v2.3.149 — see ./dob-gate-error.)
           if (apiError.isAuthError && typeof window !== 'undefined' && hadAuthHeader) {
             setApiClientAuthToken(null);
             localStorage.removeItem('fwber_token');
@@ -358,6 +400,15 @@ export function isApiError(error: unknown): error is ApiError {
 
 export function isRateLimitError(error: unknown): error is RateLimitError {
   return error instanceof RateLimitError;
+}
+
+/**
+ * Check if an error is the DOB gate's dob_required refusal (Ruling 1c).
+ * Such an error means the session is valid but held at the gate — it is
+ * NOT an auth error and must never trigger session clearing.
+ */
+export function isDobGateApiError(error: unknown): error is ApiError {
+  return isApiError(error) && error.isDobGateError;
 }
 
 export function isNetworkError(error: unknown): error is NetworkError {

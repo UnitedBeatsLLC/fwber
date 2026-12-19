@@ -1171,6 +1171,10 @@ export default function DashboardPage() {
         />
 
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          {/* The old non-blocking DobRetrofillBanner stood here. Ruling 1c
+              (Robert, Dec 18, 2026) superseded it: DOB-less accounts are
+              hard-gated to /dob-required by components/DobGate.tsx + the
+              backend gate, so no dashboard prompt remains. */}
           {/* ── Greeting ── */}
           <div className="mb-6">
             <h1 className="text-2xl font-bold text-foreground">

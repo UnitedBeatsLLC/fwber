@@ -462,7 +462,7 @@ export default function LandingVariantB() {
             <div className="md:w-5/12">
               <div className="rounded-2xl border p-8 dark:border-border dark:bg-card">
                 <h3 className="mb-4 text-2xl font-bold">
-                  Join FWBer — be one of the first members
+                  Join FWBer — no friend requests, no rejection
                 </h3>
                 <p className="mb-8 text-muted-foreground">
                   Create your free account today and start exploring matches in your area.

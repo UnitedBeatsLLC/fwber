@@ -266,7 +266,7 @@ export function VouchClient({ code }: VouchClientProps) {
               </Link>
 
               <p className="mt-4 text-xs text-muted-foreground">
-                Join {referrer.name} and thousands of others on fwber.
+                Join {referrer.name} on fwber.
               </p>
             </div>
           )}

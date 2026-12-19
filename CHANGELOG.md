@@ -1,5 +1,59 @@
 # Changelog
 
+## [2.3.150] - 2026-12-18
+
+### Removed
+- **Parity mode system — ONE UI** - the Dec 9 parity-by-default mode system (audit item A1) is removed entirely under Robert's Dec 18, 2026 22:41 standing rule ("most of the time don't need to hide anything under advanced, just have one ui" — one surface by default; Simple/Advanced splits only case-by-case on his ruling). Deleted `lib/parity.ts`, `ParityProvider`, `ParityToggle`, and `use-parity`; the layout no longer wraps the app in a mode provider and no header renders a mode toggle. The Spaces / Economy / Studio hubs now render every launcher card unconditionally — the 15 formerly mode-hidden cards (Spaces: Proximity Chatrooms, Audio Rooms, Bulletin Boards, Local Pulse, Conference Pulse, Pulse, Burner Links; Economy: Wallet, Referrals, Gift Shop, Gift History, Unlock Center; Studio: AI Content Generation, Wingman Arcade, Bounties). Hub grids, tabs, and sections stay — organizing UI is structure, not hiding. The `NEXT_PUBLIC_UI_PARITY_MODE` / `NEXT_PUBLIC_SUPERIOR_MODE` env defaults die with the module that read them.
+
+### Changed
+- **Local Media Vault, Face Reveal, and Client Face Blur enabled in production** - the three frontend feature flags (`NEXT_PUBLIC_FEATURE_LOCAL_MEDIA_VAULT`, `NEXT_PUBLIC_FEATURE_FACE_REVEAL`, `NEXT_PUBLIC_FEATURE_CLIENT_FACE_BLUR`) are set `true` in the production build environment, so the vault page, the face-reveal UI, and client-side video face blur are live for all users instead of hard-blocked "not enabled" (show-all-features audit items A8/A9/A10 — the flags were simply unset in production while the backend flag of the same name read `true`).
+- **Avatar generation settings flattened inline** - per Robert's Dec 18, 2026 case-by-case ruling ("Flatten it — show everything inline"), the avatar generation form's "Show Advanced Settings" disclosure toggle is removed; AI Provider, Model / Version, and LoRA Scale render inline, always visible, in the same order and grouping (the LoRA slider's provider-applicability conditional is unchanged).
+
+### Fixed
+- **DOB-gated session survives reload (gate-reload fix)** - on v2.3.149 a gated user's session did not survive the bootstrap/reload path: a tokenless bootstrap call (the photos fetch, the one sibling that passed no explicit token) was answered `401 { message: "Authentication required" }` by `authenticate`, and the API client's session-clearing branch treated that no-token 401 as session death — storage wiped, redirect to `/login?reason=session_expired` (browser-verified in 3 independent runs; the v2.3.149 carve-out only exempted the gate's `dob_required` 403 shape). The fix is predicate-level and behavior-preserving: a 401 that the backend issued because it never saw a token no longer clears the session, and auth-context session restore no longer wipes stored auth on that shape either. Genuine session death still clears and redirects exactly as before.
+
+## [2.3.149] - 2026-12-18
+
+### Fixed
+- **dob_required gate 403 no longer wipes the session (frontend API client)** - v2.3.148's hard DOB gate answers gated endpoints with `403 { error: "dob_required" }`, but `lib/api/client.ts` treated every 403 as a dead session: it cleared the stored token/user and redirected to `/login?reason=session_expired`, so a DOB-less user's first authenticated bootstrap call destroyed their session before the DobGate guard could route them to the DOB form (verified live on v2.3.148: login → session_expired on every attempt; DOB-holding accounts unaffected). The client now recognizes the gate's exact error shape via new pure predicates in `lib/api/dob-gate-error.ts`: a gate 403 never clears the session and never produces `session_expired`; in the browser it routes the user to `/dob-required` (skipping surfaces already reachable while gated, so no redirect loops) and surfaces as an ordinary error. Genuine 401s and non-gate 403s keep the exact previous session-clearing behavior. Seven unit tests pin the carve-out; frontend library suite 21/21, typecheck clean, production build green. Backend unchanged in this release.
+
+## [2.3.148] - 2026-12-18
+
+### Added
+- **Hard date-of-birth gate for existing accounts (Ruling 1c)** - authenticated member accounts with no DOB on file now receive `403 { error: "dob_required" }` from the global API middleware across authenticated app routes. The new `/dob-required` page provides the single DOB submission flow, validates the exact 18+ rule server-side, and writes both DOB columns only when no DOB is already stored. Auth/session, onboarding-status, config, health, public, and DOB-submission paths remain reachable so the cure cannot lock a user out.
+- **All account-creation paths covered (Ruling 3a)** - email registration remains inline-gated; wallet auto-provisioning and federated verification now land DOB-less accounts in the hard gate before app use. Merchant registration creates only a profile row for an existing gated user, federation mirrors cannot mint sessions, and no admin/invite account-creation endpoint exists. The venue portal is excluded from the member DOB regime by Robert's Dec 18 ruling.
+- **Ages rulings test suite** - `tests/AgesRulings.test.ts` adds 16 tests covering the hard gate, immutable DOB behavior, wallet and federated account creation landing in the gate, and the previously updated authenticated fixture. Backend checks are green at 81 suites / 682 tests; frontend typecheck, production build, and 14 library tests pass.
+
+### Changed
+- **Date of birth is immutable once set (Ruling 2c)** - profile, user-profile, onboarding-completion, and DOB-submission writes reject a different DOB with `409` and the message "Your date of birth is set and can't be changed here — please contact support if it needs correcting." Submitting the same DOB remains a no-op so whole-form saves keep working; a first DOB may still be set once after parse and 18+ validation. The profile UI disables the DOB fields and shows the support note when a DOB is set.
+- **DOB retrofill banner removed** - the dismissible dashboard banner is deleted because Ruling 1c replaces it with the non-bypassable gate for accounts without a DOB.
+
+### Fixed
+- **DOB day-drop in onboarding and profile editors** - a shared frontend date-of-birth normalizer now converts API ISO datetimes to strict `YYYY-MM-DD` before form state is derived, so the stored day is no longer lost when month/day/year controls are populated. Five unit tests pin the ISO-datetime regression.
+
+### Known boundary
+- The Socket.io handshake authenticates over the websocket upgrade rather than HTTP `/api`, so the new HTTP middleware does not gate live socket handshakes for a DOB-less account. Every HTTP app read/write is gated; closing the socket leg is a separate pass.
+
+## [2.3.147] - 2026-12-18
+
+### Added
+- **Date of birth required at registration, with a server-side 18+ gate** - `registerSchema` now requires `date_of_birth`, and `registerUser` enforces a hard 18+ minimum server-side (exact, birthday-aware age math in `src/lib/age.ts`); the DOB is stored on the profile (`date_of_birth`, mirrored to the legacy `birthdate` column). Under-18 and missing-DOB registrations are rejected with `400` and create no account. New suite `tests/RegistrationAgeGate.test.ts` (8 tests: under-18 rejected, missing DOB rejected, adult accepted with DOB persisted, exact-18th-birthday accepted, one-day-short rejected, age-library boundaries).
+- **Register form date-of-birth field** - the signup form collects DOB as a required date field with a courtesy client-side 18+ check ahead of the server gate; the value is threaded through both registration transports (JSON and multipart).
+- **DOB retrofill banner** - existing accounts without a date of birth on file see a dismissible, non-blocking banner on the dashboard prompting them to add one in profile settings (driven by the onboarding status `has_dob`).
+
+## [2.3.146] - 2026-12-17
+
+### Fixed
+- **API root auth gate** - bare `GET /api/safety` and `GET /api/payments` answered `200 []` to anonymous callers: neither router defined a root GET, so the requests fell through to the `/api` catch-all. Both routers now gate the root GET with `authenticate` (401 anonymous with the standard error shape; signed-in clients receive the same `[]` as before). New regression suite `tests/ApiRootAuthGate.test.ts` (9 tests). The Stripe webhook stays public by design (signature-verified) and the suite proves it is not auth-gated.
+- **Retired `ws.fwber.online` host removed from the frontend** - CSP `connect-src` in `proxy.ts` no longer lists `wss://ws.fwber.online` in either form, and `vercel.json` `NEXT_PUBLIC_REVERB_HOST` now names `fwber.online`. The backend `WS_PUBLIC_URL` defaults moved to the apex in this release chain (`wss://fwber.online/socket.io/`); the live env value was set on the box Dec 17 ahead of this release.
+
+### Added
+- **`public/ads.txt`** - the AdSense verification line for fwber.online / fwber.me, permanent in the frontend tree so future deploys carry it (served at the nginx layer since Dec 17).
+
+### Changed
+- **Homepage CTA copy (honest scale)** - the landing bottom CTA now reads "Join FWBer - no friend requests, no rejection" (the Pillar 5 line), replacing "be one of the first members". No member-count claims anywhere on the landing.
+- **Vouch page copy (honest scale)** - "Join {name} and thousands of others on fwber" now reads "Join {name} on fwber." The invented-scale phrase is gone.
+
 ## [2.3.145] - 2026-12-10
 
 ### Fixed (public chrome family closed)

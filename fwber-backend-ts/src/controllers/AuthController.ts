@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuthService } from '../services/AuthService.js';
 import { serialize } from '../lib/prisma.js';
 import { AuthError } from '../lib/AuthError.js';
+import { parseDateOfBirth, isAtLeastAge, MINIMUM_AGE } from '../lib/age.js';
 
 // Password policy (security hardening 2026-12-04): >= 10 chars with upper,
 // lower and digit. Applied to register AND reset — a reset must not weaken an
@@ -15,12 +16,52 @@ export const passwordPolicy = z
   .regex(/[A-Z]/, 'Password needs an uppercase letter')
   .regex(/[0-9]/, 'Password needs a digit');
 
-const registerSchema = z.object({
-  name: z.string().min(2),
-  email: z.string().email(),
-  password: passwordPolicy,
-  referral_code: z.string().optional(),
-});
+const registerSchema = z
+  .object({
+    name: z.string().min(2),
+    email: z.string().email(),
+    password: passwordPolicy,
+    referral_code: z.string().optional(),
+    // Date of birth — REQUIRED since Dec 18, 2026 (Robert's ages order).
+    // fwber is an 18+ service and registration is where that is enforced:
+    // this schema is the API-level gate (AuthService.registerUser repeats
+    // the check as defense in depth). Before this, registration collected
+    // no DOB at all and nothing anywhere age-gated an account.
+    date_of_birth: z
+      .string({
+        error: (issue) =>
+          issue.input === undefined
+            ? 'Date of birth is required'
+            : 'Date of birth must be a YYYY-MM-DD date string',
+      })
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be in YYYY-MM-DD format'),
+  })
+  .superRefine((data, ctx) => {
+    const dob = parseDateOfBirth(data.date_of_birth);
+    if (!dob) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['date_of_birth'],
+        message: 'Date of birth is not a valid date',
+      });
+      return;
+    }
+    if (dob.getTime() > Date.now()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['date_of_birth'],
+        message: 'Date of birth cannot be in the future',
+      });
+      return;
+    }
+    if (!isAtLeastAge(dob, MINIMUM_AGE)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['date_of_birth'],
+        message: 'You must be 18 or older to join fwber',
+      });
+    }
+  });
 
 const loginSchema = z.object({
   email: z.string().email(),

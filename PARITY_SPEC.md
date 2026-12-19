@@ -1,3 +1,13 @@
+> ## ⚠️ SUPERSEDED — CORRECTION BANNER (Procedure #4, Dec 18, 2026)
+>
+> The parity / Standard–Advanced mode doctrine in this document is **no longer in force**. The full ruling sequence:
+>
+> 1. **Dec 18, 2026 (morning)** — Robert's always-show rule: functionality hidden behind mode switches, tiers, or "advanced" gates is removed; all features are shown.
+> 2. **Dec 18, 2026, 22:21 EST** — Robert reversed that morning's removal fleet-wide and ordered the Simple/Advanced mode system restored everywhere.
+> 3. **Dec 18, 2026, 22:41–22:42 EST** — Robert's **standing rule, which supersedes both earlier positions**: *"most of the time don't need to hide anything under advanced, just have one ui"* — the default across all UI is **ONE surface, nothing hidden under Advanced**; a Simple/Advanced split happens **only case-by-case, ruled per surface by Robert**.
+>
+> Under the standing rule, FWBer's parity mode system (`lib/parity.ts`, `ParityProvider`, the header `ParityToggle`, and the superior-feature gating of the Spaces/Economy/Studio launcher hubs) was **removed** in the one-UI build (staged as v2.3.150): every launcher card is simply shown on the one UI. This document is retained below, unedited, as history only — do not implement from it. Any future mode split on a specific surface requires Robert's case-by-case ruling first.
+
 # PARITY_SPEC.md — Customer-Facing UI Parity & Superior-Mode Framework
 
 > **Product:** FWBer (privacy-first social & dating platform) — web client (`fwber-frontend`), mobile (`mobile/`), whitelabel-branded pages.

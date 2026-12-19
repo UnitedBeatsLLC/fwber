@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { authenticate } from '../middleware/auth.js';
 import prisma from '../lib/prisma.js';
+import { getProfileDob } from '../lib/dob.js';
 
 const router = Router();
 router.use(authenticate);
@@ -307,12 +308,23 @@ router.post('/decoy-profile', async (req: any, res) => {
       });
       decoyUserId = createdDecoy.id;
 
+      // Rulings 1c/2c (Robert, Dec 18, 2026): the decoy is the same
+      // person under duress, so it inherits the owner's date of birth —
+      // otherwise a decoy session would be hard-gated at the DOB form,
+      // defeating the decoy's purpose.
+      const ownerProfile = await prisma.user_profiles.findFirst({
+        where: { user_id: userId },
+        select: { date_of_birth: true, birthdate: true },
+      });
+      const ownerDob = getProfileDob(ownerProfile);
+
       await prisma.user_profiles.create({
         data: {
           user_id: decoyUserId,
           display_name: firstName,
           bio: 'Just exploring local coffee spots and community events.',
           is_incognito: true,
+          ...(ownerDob ? { date_of_birth: ownerDob, birthdate: ownerDob } : {}),
           created_at: now,
           updated_at: now,
         },

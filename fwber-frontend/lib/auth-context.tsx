@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useReducer, useEffect, ReactNode, useMemo, useCallback, useRef } from 'react'
 import { logAuth, setUserContext, clearUserContext } from './logger'
 import { setApiClientAuthToken } from './api/client'
+import { isRestoreSurvivableResponse } from './api/dob-gate-error'
 
 // Types
 interface User {
@@ -68,7 +69,7 @@ interface AuthContextType extends AuthState {
   loginWithWallet: (walletAddress: string, signature: string, message: string) => Promise<void>
   fetchWalletNonce: () => Promise<string>
   verifyTwoFactor: (code: string, recoveryCode?: string) => Promise<void>
-  register: (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string) => Promise<void>
+  register: (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string, dateOfBirth?: string) => Promise<void>
   logout: () => void
   clearError: () => void
   updateUser: (user: User) => void
@@ -372,15 +373,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           })
 
           if (!response.ok) {
-            if (response.status === 403) {
-              const data = await response.json();
-              if (data.code === 'GLOBAL_BAN') {
+            let restoreData: unknown = null
+            if (response.status === 403 || response.status === 401) {
+              restoreData = await response.json().catch(() => null);
+              if ((restoreData as { code?: unknown } | null)?.code === 'GLOBAL_BAN') {
                   dispatch({ type: 'BANNED' });
                   return;
               }
             }
-            
-            if (isTransientAuthResponse(response.status)) {
+
+            // Restore-survivable responses are NOT session death: the DOB
+            // gate's dob_required 403 and the no-token 401 ('Authentication
+            // required' — the token never reached the backend) both leave
+            // a valid session intact, so fall back to the cached session
+            // exactly like a transient failure does. DobGate then routes a
+            // DOB-less user to /dob-required. Genuine death shapes
+            // (revoked / user-not-found 401, invalid-or-expired 403) fall
+            // through to the clear below, unchanged. (Reload defect,
+            // browser-verified on v2.3.149, Dec 18, 2026 — see
+            // lib/api/dob-gate-error.ts.)
+            if (isTransientAuthResponse(response.status) || isRestoreSurvivableResponse(response.status, restoreData)) {
               if (!cancelled) {
                 dispatch({
                   type: 'AUTH_SUCCESS',
@@ -645,7 +657,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [API_BASE_URL]);
 
   // Register function
-  const register = useCallback(async (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string) => {
+  const register = useCallback(async (name: string, email: string, password: string, passwordConfirmation: string, avatar?: File | null, referralCode?: string, dateOfBirth?: string) => {
     dispatch({ type: 'AUTH_START' })
     
     try {
@@ -662,15 +674,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         formData.append('password_confirmation', passwordConfirmation);
         formData.append('avatar', avatar);
         if (referralCode) formData.append('referral_code', referralCode);
+        if (dateOfBirth) formData.append('date_of_birth', dateOfBirth);
         body = formData;
       } else {
         headers['Content-Type'] = 'application/json';
-        body = JSON.stringify({ 
-          name, 
-          email, 
-          password, 
+        body = JSON.stringify({
+          name,
+          email,
+          password,
           password_confirmation: passwordConfirmation,
-          referral_code: referralCode
+          referral_code: referralCode,
+          date_of_birth: dateOfBirth
         });
       }
 

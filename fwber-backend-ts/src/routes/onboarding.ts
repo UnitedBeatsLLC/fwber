@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../lib/prisma.js';
 import { authenticate } from '../middleware/auth.js';
 import { checkAndUnlockAchievements } from '../lib/achievements.js';
+import { enforceDobImmutability } from '../lib/dob.js';
 
 const router = Router();
 
@@ -72,6 +73,22 @@ router.post('/complete', authenticate, async (req: any, res) => {
 
     // Get profile ID for upsert
     const profile = await prisma.user_profiles.findFirst({ where: { user_id: userId } });
+
+    // Ruling 2c (Robert, Dec 18, 2026): DOB is immutable once set — a
+    // different date in the onboarding payload is rejected with the
+    // support pointer; the same date is a no-op. (In practice the 1c
+    // gate already holds DOB-less accounts at the DOB form, so this is
+    // the backstop that keeps this write path honest.)
+    if (date_of_birth) {
+      const dobCheck = enforceDobImmutability(profile, { date_of_birth });
+      if (!dobCheck.ok) {
+        return res.status(dobCheck.status).json({ message: dobCheck.message });
+      }
+      if (dobCheck.strip) {
+        delete profileUpdate.date_of_birth;
+        delete profileUpdate.birthdate;
+      }
+    }
 
     // Use transaction to update user, profile, and grant starter tokens
     const STARTER_TOKENS = 25;

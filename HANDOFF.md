@@ -1,3 +1,65 @@
+## Session 2026-12-18 (FWBer main) - v2.3.150: one UI + features enabled + gate-reload fix
+
+**What shipped**
+- **One UI (commit 308e7d52)** - the parity mode system is removed entirely under Robert's Dec 18, 2026 22:41 standing rule (one surface by default; Simple/Advanced splits only case-by-case on his ruling). `lib/parity.ts`, `ParityProvider`, `ParityToggle`, and `use-parity` are deleted; Spaces / Economy / Studio hubs render all 15 formerly mode-hidden launcher cards unconditionally. Superseded parity doctrine docs carry correction banners (commit 972e7ab9, Procedure #4).
+- **Avatar expander flattened (commit 5febc6ad)** - per Robert's case-by-case ruling, the avatar generation form's "Show Advanced Settings" toggle is gone; AI Provider, Model / Version, and LoRA Scale render inline, always visible.
+- **Gate-reload fix (commit 85321eb5)** - a DOB-gated user's session now survives reload/bootstrap: a no-token 401 (`Authentication required` — the backend never saw a token) is no longer treated as session death by the API client or by auth-context restore. The v2.3.149 carve-out covered only the gate's `dob_required` 403; the tokenless photos bootstrap call was the hole. Genuine session death keeps the exact previous behavior.
+- **Production flags enabled at deploy time** - `NEXT_PUBLIC_FEATURE_LOCAL_MEDIA_VAULT=true`, `NEXT_PUBLIC_FEATURE_FACE_REVEAL=true`, `NEXT_PUBLIC_FEATURE_CLIENT_FACE_BLUR=true` are set in the box's `fwber-frontend/.env.production` BEFORE the frontend build (NEXT_PUBLIC_ values inline at build time), enabling the Local Media Vault, Face Reveal, and client video face blur for all users (show-all-features audit A8/A9/A10).
+- No schema migration. Version 2.3.150 across the 9 manifests.
+
+**Ops notes (v2.3.150 deploy)**
+- Approved by Robert Dec 18, 2026 ("can deploy fix approve go"). Phase 2 uses deploy-only box discipline: rollback tag, fetch + `reset --hard origin/main`, the .env.production flag action before the frontend build, backend `npm ci` before any backend restart, Prisma generate + TypeScript build, frontend deploy script, backend restart last, `pm2 save`. The deploy also purges the Dec 18 gate-diagnosis wallet-account residue on production and seeds a fresh DOB-less QA account (qa.gate.seed2@example.com) for the post-deploy browser pass, which covers the gated route to /dob-required, the one-UI hubs, and the newly enabled features.
+
+## Session 2026-12-18 (FWBer main) - v2.3.149: dob-gate session-wipe fix
+
+**What shipped**
+- One fix on top of v2.3.148 (commit 291565dc): the frontend API client treated the DOB gate's `403 { error: "dob_required" }` as a dead session — `ApiError.isAuthError` was true for any 403, so the request handler cleared the stored token/user and redirected to `/login?reason=session_expired`. A DOB-less user's first authenticated bootstrap call destroyed their session (verified live on v2.3.148, 8/8 attempts), and the DobGate guard never got a living session to route to `/dob-required`. The API-layer gate itself behaved correctly throughout; Robert's DOB-holding account was unaffected.
+- The fix is a carve-out, not a refactor: new pure predicates in `fwber-frontend/lib/api/dob-gate-error.ts` (`isDobGateError`, `shouldClearSession`, `isDobGateAllowedPath`, `dobGateRedirectPath`); `ApiError.isAuthError` now delegates to `shouldClearSession`; the request handler checks the gate case first — never clears token/storage, never redirects to session_expired, routes to `/dob-required` in the browser unless already on a gated-reachable surface, and rethrows as an ordinary error. Genuine 401s and non-gate 403s keep the exact previous behavior.
+- Checks: `lib/__tests__/dob-gate-error.test.ts` adds 7 tests pinning the carve-out; frontend library suite 21/21, `tsc` clean, production build green. Backend untouched (AgesRulings suite re-run green, 16/16).
+- No schema migration and no environment changes. Version 2.3.149 across the 9 manifests.
+
+**Ops notes (v2.3.149 deploy)**
+- Class B preapproved release (staging summary shown to Robert; `~/workspace/procedures/PREAPPROVALS.md`). Phase 2 uses deploy-only box discipline: rollback tag, fetch + `reset --hard origin/main`, backend `npm ci` before any backend restart, Prisma generate + TypeScript build, frontend deploy script, backend restart last, and `pm2 save`. Post-deploy browser pass covers the seeded DOB-less account's route to `/dob-required`.
+
+## Session 2026-12-18 (FWBer main) - v2.3.148: ages rulings 1c, 2c, and 3a
+
+**What shipped**
+- Ruling 1c: `fwber-backend-ts/src/middleware/dob-gate.ts` is mounted globally on `/api` before route mounts. It verifies member Bearer JWTs, loads the profile DOB, and returns `403 { error: "dob_required" }` when no DOB is stored. Auth/session, two-factor challenge, exact onboarding-status, DOB submission, config, health, and public paths remain exempt; absent, invalid, expired, revoked, not-found, and non-member-scope tokens pass through to route auth. The frontend `DobGate` redirects DOB-less users to `/dob-required`; the former `DobRetrofillBanner` component and dashboard mount are removed.
+- Ruling 2c: shared `enforceDobImmutability` behavior covers profile POST/PUT, user-profile PUT, onboarding completion, and the DOB endpoint. A different DOB returns `409` with the support-correction message; the same DOB is a no-op; a null stored DOB can be set once after parsing and 18+ validation. The UI locks DOB controls and displays the support note when set. The shared frontend DOB normalizer fixes the ISO-datetime day-drop defect in onboarding and profile editors.
+- Ruling 3a: email registration remains inline-gated. Wallet auto-provisioning and federated verification create DOB-less accounts that land in the 1c gate, proven end-to-end by tests. Merchant registration is row-only for an existing gated user; federation mirrors cannot mint sessions; no admin/invite creation endpoint exists. Venue accounts are excluded by Robert's Dec 18 ruling because the DOB regime governs member accounts only.
+- Checks on the release tree: backend full jest green (81 suites / 682 tests); frontend `tsc --noEmit` clean, production build green including `/dob-required`, and library tests 14/14.
+- No schema migration and no environment changes. Version 2.3.148 across the 9 manifests.
+
+**Ops notes (v2.3.148 deploy)**
+- Robert authorized this deploy on Dec 18, 2026. Phase 1 lands the bump on GitHub main only; Phase 2 uses deploy-only box discipline: rollback tag, geo target rebuild first for disk headroom, fetch + `reset --hard origin/main`, backend `npm ci` before any backend restart, Prisma generate + TypeScript build, frontend deploy script, backend restart last, and `pm2 save`.
+- Known boundary: the Socket.io handshake authenticates outside HTTP `/api`; this release gates all HTTP app reads/writes but not live socket handshakes for a DOB-less account. Closing that leg is a separate pass if Robert wants it.
+
+## Session 2026-12-18 (FWBer main) - v2.3.147: ages - DOB required at registration, hard 18+ gate
+
+**What shipped**
+- `fwber-backend-ts/src/lib/age.ts` (new): exact, birthday-aware age calculation. `registerSchema` requires `date_of_birth`; `registerUser` repeats the 18+ gate server-side and stores the DOB on the profile (`date_of_birth`, mirrored to the legacy `birthdate`). New suite `tests/RegistrationAgeGate.test.ts` (8 tests). Checks on the release tree: backend `tsc --noEmit` clean, full jest green (80 suites / 666 tests); frontend `tsc --noEmit` clean, production `next build` green.
+- Register form: required date-of-birth field with a courtesy client-side 18+ check, threaded through both registration transports.
+- `DobRetrofillBanner`: dismissible, non-blocking dashboard prompt for existing accounts without a DOB (driven by onboarding status `has_dob`); dismissal is localStorage-only, fail-silent.
+- No schema migration - the existing `date_of_birth` column carries the gate, so ages populate every surface that already computes/displays them.
+- Version 2.3.147 across the 9 manifests.
+
+**Ops notes (v2.3.147 deploy)**
+- Phase 1 lands the release on GitHub main only. The box deploy (fetch + `reset --hard` to the release commit, `npm ci` in the backend tree BEFORE any backend restart, rebuild, restart) is Phase 2, sequenced separately - production still serves v2.3.146 until Phase 2 completes and is verified. Live registration proof (under-18 fails / adult passes on fwber.online) is a post-deploy step.
+- Three ages questions remain Robert's, undecided and unbuilt: restrictions for existing accounts that never provide a DOB, enforcement when an existing account self-reports an under-18 DOB via the profile editor, and the OAuth/wallet auto-provisioning + merchant/venue flows that create accounts with no DOB.
+
+## Session 2026-12-17 (FWBer main) - v2.3.146: API auth gate, honest copy, ws apex tidy
+
+**What shipped**
+- `fwber-backend-ts/src/routes/safety.ts` + `src/routes/payments.ts`: root GET on both routers now sits behind `authenticate` - the bare routes no longer fall through to the `/api` catch-all that answered anonymous callers `200 []`. New regression suite `tests/ApiRootAuthGate.test.ts` (9 tests; webhook proven not auth-gated).
+- Landing bottom CTA copy: "Join FWBer - no friend requests, no rejection" (Pillar 5 line) replaces the first-members line; vouch page drops the invented "thousands of others" scale claim.
+- `fwber-frontend/public/ads.txt`: AdSense verification line, permanent in the tree (nginx has served it since Dec 17).
+- WS apex tidy: backend `WS_PUBLIC_URL` defaults now `wss://fwber.online` (config.ts + websocket.ts); frontend CSP `connect-src` no longer lists the retired `ws.fwber.online`, and `vercel.json` `NEXT_PUBLIC_REVERB_HOST` names `fwber.online`. Live backend env value was set on the box Dec 17 ahead of this release.
+- Version 2.3.146 across the 9 manifests. Checks on the release tree: frontend `npm ci` + `tsc --noEmit` + eslint + production `next build` green (built output carries the new CTA and `public/ads.txt`; zero `ws.fwber.online` in built output); backend `npm ci` + `tsc --noEmit` + full jest green (79 suites / 658 tests).
+
+**Ops notes (v2.3.146 deploy)**
+- Phase 1 lands the release on GitHub main only. The box deploy (fetch + `reset --hard` to the release commit, rebuild, restart) is Phase 2, sequenced separately - production still serves v2.3.145 until Phase 2 completes and is verified.
+- The box checkout carries one local commit (`967bf891f`, npm-install lockfile noise) that the Phase 2 reset discards; no cherry-pick, no merge.
+
 ## Session 2026-12-10 (MiMo, cont. 3) — public chrome family closed (v2.3.145)
 
 **What shipped**

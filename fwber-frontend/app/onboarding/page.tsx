@@ -17,6 +17,7 @@ const PhotoUpload = dynamic(() => import('@/components/PhotoUpload'), {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, CheckCircle2, Camera, MapPin, User, Heart } from 'lucide-react'
+import { toDobInputValue, splitDob, buildDob } from '@/lib/date-of-birth'
 import { PreferencesStep, type OnboardingFormData } from '@/components/onboarding/PreferencesStep'
 import PhysicalStep from '@/components/onboarding/PhysicalStep'
 import IntimateStep from '@/components/onboarding/IntimateStep'
@@ -108,7 +109,10 @@ export default function OnboardingPage() {
           setFormData(prev => ({
             ...prev,
             display_name: data.profile.display_name || '',
-            date_of_birth: (data.profile as any).date_of_birth || '',
+            // Normalize: the API returns an ISO datetime; form state must
+            // hold YYYY-MM-DD or the day dropdown loses the day (the
+            // day-drop defect — see lib/date-of-birth.ts).
+            date_of_birth: toDobInputValue((data.profile as any).date_of_birth),
             gender: data.profile.gender || '',
             location: {
               city: data.profile.location.city || '',
@@ -427,10 +431,10 @@ export default function OnboardingPage() {
               <div className="grid grid-cols-3 gap-2">
                 <select
                   className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={formData.date_of_birth ? formData.date_of_birth.split('-')[1] : ''}
+                  value={splitDob(formData.date_of_birth).month}
                   onChange={e => {
-                    const [y, m, d] = formData.date_of_birth ? formData.date_of_birth.split('-') : [`${new Date().getFullYear() - 18}`, '01', '01'];
-                    updateFormData({...formData, date_of_birth: `${y}-${e.target.value}-${d}`});
+                    const parts = splitDob(formData.date_of_birth);
+                    updateFormData({...formData, date_of_birth: buildDob({...parts, month: e.target.value}, `${new Date().getFullYear() - 18}`)});
                   }}
                 >
                   <option value="">Month</option>
@@ -440,10 +444,10 @@ export default function OnboardingPage() {
                 </select>
                 <select
                   className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={formData.date_of_birth ? formData.date_of_birth.split('-')[2] : ''}
+                  value={splitDob(formData.date_of_birth).day}
                   onChange={e => {
-                    const [y, m, d] = formData.date_of_birth ? formData.date_of_birth.split('-') : [`${new Date().getFullYear() - 18}`, '01', '01'];
-                    updateFormData({...formData, date_of_birth: `${y}-${m}-${e.target.value}`});
+                    const parts = splitDob(formData.date_of_birth);
+                    updateFormData({...formData, date_of_birth: buildDob({...parts, day: e.target.value}, `${new Date().getFullYear() - 18}`)});
                   }}
                 >
                   <option value="">Day</option>
@@ -454,10 +458,10 @@ export default function OnboardingPage() {
                 </select>
                 <select
                   className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={formData.date_of_birth ? formData.date_of_birth.split('-')[0] : ''}
+                  value={splitDob(formData.date_of_birth).year}
                   onChange={e => {
-                    const [y, m, d] = formData.date_of_birth ? formData.date_of_birth.split('-') : [`${new Date().getFullYear() - 18}`, '01', '01'];
-                    updateFormData({...formData, date_of_birth: `${e.target.value}-${m}-${d}`});
+                    const parts = splitDob(formData.date_of_birth);
+                    updateFormData({...formData, date_of_birth: buildDob({...parts, year: e.target.value}, `${new Date().getFullYear() - 18}`)});
                   }}
                 >
                   <option value="">Year</option>
