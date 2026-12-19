@@ -53,16 +53,18 @@ advanced through v2.3.150 with One UI + ages rulings; stale git lock cleared.
 | Leg | Result |
 |-----|--------|
 | Stale `index.lock` removal | **DONE** — 0-byte lock at `C:/Users/hyper/workspace/.git/modules/fwber/index.lock` (LastWrite 2026-12-18 23:34, 8h old, no live git owner; only `fsmonitor--daemon` matched). Cleared; git ops unblocked. |
-| Commit ready work | **DONE** — `prompt-cycle.txt` (v3, hash-matched) + this `report.md`. `AppHeader.tsx` LEFT UNCOMMITTED (other-lane dirty, hands-off). `.pi-lens/*`, `.playwright-mcp/`, `.pi/tasks/` left as local tooling state. |
-| Pull/merge origin/main | See below — attempted after commit. |
+| Commit ready work | **DONE** — `3101b7895` docs(transition): prompt-cycle.txt v3 + report.md; `c2b38253a` chore: pin prompt-cycle.txt `-text` in `.gitattributes` so the SHA-256 pin survives checkout. Verified via `git cat-file` (not shell pipes): committed blob is **13,446 bytes, SHA-256 `33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340`** — byte-exact. `AppHeader.tsx` LEFT UNCOMMITTED (other-lane dirty, hands-off). `.pi-lens/*`, `.playwright-mcp/`, `.pi/tasks/` left as local tooling state. |
+| Pull/merge origin/main | **BLOCKED (verified)** — `git merge origin/main --no-edit` aborted: `error: Your local changes to the following files would be overwritten by merge: fwber-frontend/components/AppHeader.tsx`. Merge strategy `ort` failed before any content merge ran. |
+| Push | **BLOCKED (pre-merge)** — branch has diverged (local ahead 4 / origin ahead 26). Push cannot succeed until the merge lands. |
 | Conflicts | **STOP — do not force-resolve.** See conflict record. |
 
 ### Conflict record (STOP, not force-resolved)
 
 - **`fwber-frontend/components/AppHeader.tsx`** — working tree holds other-lane
   uncommitted edits (hands-off rule). Upstream `308e7d527` (parity mode removal —
-  ONE UI) modifies the same file. A merge that touches this file cannot proceed
-  without either (a) stashing the other lane's work or (b) committing it as ours.
+  ONE UI) modifies the same file. `git merge` aborts with "Your local changes to
+  the following files would be overwritten by merge". Cannot proceed without
+  either (a) stashing the other lane's work or (b) committing it as ours.
   **Neither is authorized.** Merge is held on this file conflict.
 - No content conflicts in files we own (prompt-cycle.txt is local-only convention;
   report.md is local-only).
