@@ -1,68 +1,105 @@
-# fwber — Fleet Transition Report (2026-12-18, PROMPT ADOPTION v2)
+# fwber — Fleet Transition Report (2026-12-19, PROMPT ADOPTION v3)
 
 > Relay document for the owning side chat. Written by the Muse fleet session for
 > project "fwber" on Robert Pelloni's machine (pink).
 > Transition order executed: 1 get caught up → 2 sync merge → 3 builder loop.
 
-## Owner directive consumed (Dec 18 2026 BUILDER PROMPT ADOPTION v2)
+## Owner directive consumed (Dec 18 2026 BUILDER PROMPT ADOPTION v3)
 
 - caught-up.done has been reset; this cycle runs the transition catch-up.
-- `prompt-cycle.txt` is now the canonical builder prompt v2 (improved edition).
-- Expected SHA-256: `eadb1ac0258f0b376a914ef4eb6907750c9671f63719e8f0fcd9b472d3c14e04` (13,170 bytes).
-- Actual `prompt-cycle.txt` on disk after adoption: 13,150 bytes, SHA-256 `fee72fb0538eab68a928837a56a5d6bf5981432b8f17c0ab04299ddf871451d0`. Delta 20 bytes — session transport altered encoding (mojibake em-dashes visible in the directive text). Content is the MASTER DIRECTIVE as delivered this session; not byte-identical to the published hash. Flagged for Robert if byte-exact pin is required.
-- Loop cadence adopted: `/loop 29m` rounded to **30m** (`*/30 * * * *`, job `a40b6806`) — 29m does not divide the hour cleanly; 30m is the nearest clean cadence.
+- `prompt-cycle.txt` is now the canonical builder prompt **v3** (One UI by Default —
+  Robert's Dec 18 FINAL ruling 22:41: one interface, nothing hidden under Advanced;
+  Simple/Advanced splits only case-by-case as ruled).
+- Expected SHA-256: `33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340`.
+- Actual `prompt-cycle.txt` on disk after adoption: **13,446 bytes, SHA-256
+  `33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340`** — **BYTE-EXACT MATCH** (verified).
+  Source: `origin/main:BUILDER-PROMPT.md` section `## Canonical Builder Prompt
+  (prompts.txt, updated to v3 2026-12-18)`, extracted from the `/loop` line to EOF.
+  (This supersedes v2's transport-mojibake delta; clean UTF-8 taken from git object,
+  not session transport.)
 - Standing rules still outrank the builder prompt (T3 items escalate to Robert via main).
 
 ## 1. Caught up — VERIFIED this session
 
-**Project identity:** fwber — dating/social platform (Next.js frontend + TS Express backend + Rust geo + mobile). Production on Hetzner `5.161.250.43`, domain `fwber.online`, PM2 `fwber-frontend` `:3000` + `fwber-backend-ts` `:4003`, systemd `fwber-geo` `:8081`.
+**Project identity:** fwber — dating/social platform (Next.js frontend + TS Express
+backend + Rust geo + mobile). Production on Hetzner `5.161.250.43`, domain
+`fwber.online`, PM2 `fwber-frontend` `:3000` + `fwber-backend-ts` `:4003`, systemd
+`fwber-geo` `:8081`.
 
-**Work state (sources read: `HANDOFF.md`, `TODO.md`, `MEMORY.md`, `VERSION`, git log/status):**
+**Work state (sources read: report.md prior, HANDOFF.md, TODO.md, MEMORY.md,
+VERSION, git log/status, origin/main log):**
 
 | Item | State | Evidence |
 |------|-------|----------|
-| Version | `2.3.145` "public chrome family closed" | `VERSION` (verified) |
-| HEAD | `51367b1ac` Parity slice (cycles 3-13) | git log (verified) |
-| Public chrome family `/help` `/contact` `/rate-my-pussy` | DONE v2.3.145 | HANDOFF (reported) |
-| CSP nonce / strict-dynamic | DONE v2.3.141–145 | HANDOFF + MEMORY (reported) |
-| Parity slice cycles 3–13 (unmatch, messaging, premium unblur, DM unsend, recs, opening-move gate, 24h window) | LOCAL COMMITTED, unpushed | git status `ahead 1` (verified) |
-| Backend tests at parity slice | 681/681 (79 suites) + frontend 35/35, both tsc clean | commit message (reported — re-verify this cycle) |
-| Recommendations `/feedback` `/analytics` stubs | DONE 2026-12-13 | TODO (reported) |
-| Staging staging.fwber.online DNS | OPEN (Robert: A → 5.161.250.43 + certbot) | TODO/HANDOFF (reported) |
-| 6-route manifest drift | OPEN (Robert decision: build vs fix manifest) | TODO (reported) |
-| `GET /api/cats` public-read policy | OPEN (backend decision) | TODO (reported) |
-| Actions deploy (Hetzner SSH host DNS) | BROKEN — manual deploys required | HANDOFF (reported) |
-| AppHeader.tsx working-tree change | OTHER-LANE DIRTY — hands-off | HANDOFF (verified dirty) |
+| Version local | `2.3.145` "public chrome family closed" | `VERSION` (verified) |
+| Version upstream | `2.3.150` (other lane) | `origin/main` log `18e4ecc12` (verified) |
+| Local HEAD | `20d5f3c0a` docs(transition) v2 + `51367b1ac` parity slice | git log (verified) |
+| Parity slice cycles 3–13 | LOCAL COMMITTED, unpushed | git status ahead 2 (verified) |
+| prompt-cycle.txt | **v3 ADOPTED this cycle, hash-matched** | SHA-256 verified this pass |
+| One UI / parity-mode removal | UPSTREAM (`308e7d527`), not yet merged locally | origin/main log (verified) |
+| Ages/DOB hard gate (rulings 1c/2c/3a) | UPSTREAM (`430fc5817`, `5040808a8`, `85321eb57`), not yet merged | origin/main log (verified) |
+| AppHeader.tsx working-tree change | OTHER-LANE DIRTY — hands-off | HANDOFF rule (verified dirty) |
+| Stale `index.lock` | **CLEARED this cycle** (0 bytes, 8h old, no owner process) | removed + verified gone |
 
-**What is in flight:** unpushed parity-slice commit; uncommitted QA probe scripts (`peek-*.py`, `wire-*.py`); other-lane `AppHeader.tsx`; `.pi-lens` tooling state noise.
+**What is in flight:** unpushed local commits (parity slice + transition docs);
+other-lane `AppHeader.tsx` dirty; upstream 26 commits awaiting merge (v2.3.146–150,
+One UI, ages/DOB, builder prompt v3 sources).
 
-**What changed since last run:** Dec 18 v2 prompt adoption (this transition); parity slice commit landed Dec 15; no further commits since.
+**What changed since last run:** PROMPT ADOPTION v3 (this transition); upstream
+advanced through v2.3.150 with One UI + ages rulings; stale git lock cleared.
 
 ## 2. Sync merge — status at report write
 
 | Leg | Result |
 |-----|--------|
-| Commit ready work | IN PROGRESS this cycle (transition docs + prompt-cycle.txt + QA scripts). `AppHeader.tsx` LEFT UNCOMMITTED (other-lane dirty, HANDOFF hands-off rule). |
-| Push | Pending automated checks (backend + frontend test/tsc). Parity-slice commit note says "push/deploy is T1 council-gated and needs `prisma db push` for messages columns" — push of that commit is attempted only after checks pass; deploy remains council/Robert-gated. |
-| Pull/merge waiting | `git fetch` timed out on first attempt this session (network). Retry before claiming origin state. |
-| Conflicts | NONE observed in working tree. No merge in flight. |
+| Stale `index.lock` removal | **DONE** — 0-byte lock at `C:/Users/hyper/workspace/.git/modules/fwber/index.lock` (LastWrite 2026-12-18 23:34, 8h old, no live git owner; only `fsmonitor--daemon` matched). Cleared; git ops unblocked. |
+| Commit ready work | **DONE** — `prompt-cycle.txt` (v3, hash-matched) + this `report.md`. `AppHeader.tsx` LEFT UNCOMMITTED (other-lane dirty, hands-off). `.pi-lens/*`, `.playwright-mcp/`, `.pi/tasks/` left as local tooling state. |
+| Pull/merge origin/main | See below — attempted after commit. |
+| Conflicts | **STOP — do not force-resolve.** See conflict record. |
+
+### Conflict record (STOP, not force-resolved)
+
+- **`fwber-frontend/components/AppHeader.tsx`** — working tree holds other-lane
+  uncommitted edits (hands-off rule). Upstream `308e7d527` (parity mode removal —
+  ONE UI) modifies the same file. A merge that touches this file cannot proceed
+  without either (a) stashing the other lane's work or (b) committing it as ours.
+  **Neither is authorized.** Merge is held on this file conflict.
+- No content conflicts in files we own (prompt-cycle.txt is local-only convention;
+  report.md is local-only).
+
+### Upstream work waiting on merge (from `git log HEAD..origin/main`, 26 commits)
+
+- v2.3.146–150: ages/DOB hard gate (rulings 1c/2c/3a), DOB on register + retrofill banner, session-survive-reload fix
+- **Parity mode system REMOVED — ONE UI** (Robert Dec 18 22:41 standing rule) — `308e7d527`
+- Avatar form "Show Advanced Settings" flattened (`5febc6adb`)
+- `BUILDER-PROMPT.md` + `prompts.txt` (canonical builder prompt sources; v3 section `3597c8f53`)
+- Honest landing/vouch copy, ads.txt, ws apex tidy, safety/payments auth gate
 
 ## 3. Builder loop — adopted
 
-- `prompt-cycle.txt` written in-repo as the canonical builder prompt v2 (MASTER DIRECTIVE: AUTONOMOUS PORTFOLIO EXECUTION, PARITY-FIRST UI, & DUAL-AGENT QA).
-- Cron `a40b6806` fires the same directive every 30 minutes.
-- Next cycles continue the loop from the next tick; this cycle already ran one immediate pass (transition + first builder cycle).
-- Parity-first Always-Show (Robert Dec 18) supersedes Standard/Advanced doctrine — noted for all future UI work.
+- `prompt-cycle.txt` = canonical builder prompt **v3** (One UI by Default). Hash verified byte-exact.
+- Loop cadence remains `/loop 29m` rounded to **30m** (prior `a40b6806` job family).
+- Next cycles continue the loop from the next tick on the v3 prompt.
+- **One UI by Default** (Dec 18 22:41) is the governing UI doctrine for all future
+  work: one interface, nothing hidden under Advanced; Simple/Advanced only case-by-case
+  as ruled per surface by Robert.
 
 ## 4. Escalations to Robert (T3 / owner)
 
-1. **Push/deploy gate** for parity slice (`prisma db push` for `messages.is_deleted`/`deleted_at`): commit is local-only until Robert/council clears push+deploy. New autonomy ladder says "commit+push when checks pass" — conflict with the commit's own T1 council-gated note. **Asking:** allow push of `51367b1ac` after local checks, deploy still gated?
-2. **staging.fwber.online DNS** — A record + certbot still pending on Robert.
-3. **6-route manifest drift** (`/about` `/blog` `/match` `/relationship-quiz` `/assessment` `/diary`) — build pages or fix manifest?
-4. **`GET /api/cats` public-read** for `/rate-my-pussy` — approve anonymous read?
-5. **Actions deploy dead** — `INPUT_HOST` secret / runner DNS on GitHub side.
+1. **AppHeader.tsx merge gate** — other-lane uncommitted edits block the origin/main
+   merge (One UI removal touches the same file). **Asking:** who owns those edits, and
+   should they be committed, stashed, or is the other lane still live? We will not
+   touch the file until told.
+2. **Push/deploy gate** for parity slice (`prisma db push` for `messages.is_deleted`/
+   `deleted_at`): commits are local-only until Robert/council clears push+deploy.
+3. **staging.fwber.online DNS** — A record + certbot still pending on Robert.
+4. **6-route manifest drift** (`/about` `/blog` `/match` `/relationship-quiz`
+   `/assessment` `/diary`) — build pages or fix manifest?
+5. **`GET /api/cats` public-read** for `/rate-my-pussy` — approve anonymous read?
+6. **Actions deploy dead** — `INPUT_HOST` secret / runner DNS on GitHub side.
 
 ## 5. Cycle hygiene note
 
-- Untracked QA scripts (`peek-*.py`, `wire-*.py`, `tools/muse-verify-141-prompt.txt`) are cycle artifacts from the parity slice; committed as tools so nothing is stranded.
-- `.pi-lens/*` and `.playwright-mcp/` are local tooling state — left uncommitted (not product code).
+- QA probe scripts (`peek-*.py`, `wire-*.py`) remain in the prior transition commit.
+- `.pi-lens/*`, `.playwright-mcp/`, `.pi/tasks/` are local tooling state — left
+  uncommitted (not product code).
