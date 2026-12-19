@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.146 "API auth gate, honest copy, ws apex tidy"
+## Current Version: 2.3.147 "Ages: DOB required at registration, hard 18+ gate"
 
 **Last Updated:** 2026-12-10
 

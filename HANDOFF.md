@@ -1,3 +1,16 @@
+## Session 2026-12-18 (FWBer main) - v2.3.147: ages - DOB required at registration, hard 18+ gate
+
+**What shipped**
+- `fwber-backend-ts/src/lib/age.ts` (new): exact, birthday-aware age calculation. `registerSchema` requires `date_of_birth`; `registerUser` repeats the 18+ gate server-side and stores the DOB on the profile (`date_of_birth`, mirrored to the legacy `birthdate`). New suite `tests/RegistrationAgeGate.test.ts` (8 tests). Checks on the release tree: backend `tsc --noEmit` clean, full jest green (80 suites / 666 tests); frontend `tsc --noEmit` clean, production `next build` green.
+- Register form: required date-of-birth field with a courtesy client-side 18+ check, threaded through both registration transports.
+- `DobRetrofillBanner`: dismissible, non-blocking dashboard prompt for existing accounts without a DOB (driven by onboarding status `has_dob`); dismissal is localStorage-only, fail-silent.
+- No schema migration - the existing `date_of_birth` column carries the gate, so ages populate every surface that already computes/displays them.
+- Version 2.3.147 across the 9 manifests.
+
+**Ops notes (v2.3.147 deploy)**
+- Phase 1 lands the release on GitHub main only. The box deploy (fetch + `reset --hard` to the release commit, `npm ci` in the backend tree BEFORE any backend restart, rebuild, restart) is Phase 2, sequenced separately - production still serves v2.3.146 until Phase 2 completes and is verified. Live registration proof (under-18 fails / adult passes on fwber.online) is a post-deploy step.
+- Three ages questions remain Robert's, undecided and unbuilt: restrictions for existing accounts that never provide a DOB, enforcement when an existing account self-reports an under-18 DOB via the profile editor, and the OAuth/wallet auto-provisioning + merchant/venue flows that create accounts with no DOB.
+
 ## Session 2026-12-17 (FWBer main) - v2.3.146: API auth gate, honest copy, ws apex tidy
 
 **What shipped**

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.147] - 2026-12-18
+
+### Added
+- **Date of birth required at registration, with a server-side 18+ gate** - `registerSchema` now requires `date_of_birth`, and `registerUser` enforces a hard 18+ minimum server-side (exact, birthday-aware age math in `src/lib/age.ts`); the DOB is stored on the profile (`date_of_birth`, mirrored to the legacy `birthdate` column). Under-18 and missing-DOB registrations are rejected with `400` and create no account. New suite `tests/RegistrationAgeGate.test.ts` (8 tests: under-18 rejected, missing DOB rejected, adult accepted with DOB persisted, exact-18th-birthday accepted, one-day-short rejected, age-library boundaries).
+- **Register form date-of-birth field** - the signup form collects DOB as a required date field with a courtesy client-side 18+ check ahead of the server gate; the value is threaded through both registration transports (JSON and multipart).
+- **DOB retrofill banner** - existing accounts without a date of birth on file see a dismissible, non-blocking banner on the dashboard prompting them to add one in profile settings (driven by the onboarding status `has_dob`).
+
 ## [2.3.146] - 2026-12-17
 
 ### Fixed
