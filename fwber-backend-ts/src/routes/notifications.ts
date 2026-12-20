@@ -93,24 +93,52 @@ router.get('/preferences', authenticate, async (req: any, res) => {
   }
 });
 
-// GET /api/notifications/:id — get single notification
+// GET /api/notifications — the panel list.
+//
+// CONTRACT (Phase 0 live-pass defect fix, Dec 19, 2026): both panel
+// consumers — app/notifications/page.tsx and components/NotificationBell.tsx
+// — read an ENVELOPE, `data.notifications || []`, with per-item fields
+// { id, type, title, body, timestamp, read }. This route historically
+// returned a BARE serialized array of raw rows (created_at / read_at, no
+// type / timestamp / read), so every consumer fell back to [] and the
+// panel read "No notifications yet" even when rows existed — including
+// the avatar pipeline's completion row ("Your AI avatar is ready",
+// written by ActivityNotificationService.notify on job completion; the
+// row was created correctly and simply never rendered). The envelope +
+// field mapping below is the panel contract; `type` defaults to 'system'
+// because the notifications table stores no type column (the metadata a
+// writer passes to ActivityNotificationService.notify is not persisted).
 router.get('/', authenticate, async (req: any, res) => {
   try {
     const userId = BigInt(req.user.id);
     const page = Number(req.query.page) || 1;
     const perPage = Number(req.query.per_page) || 20;
 
-    const notifications = await prisma.notifications.findMany({
+    const rows = await prisma.notifications.findMany({
       where: { user_id: userId },
       orderBy: { created_at: 'desc' },
       skip: (page - 1) * perPage,
       take: perPage,
     });
+    const unread = await prisma.notifications.count({
+      where: { user_id: userId, read_at: null },
+    });
 
-    res.json(serialize(notifications));
+    const notifications = (rows as any[]).map((row) => {
+      const n = serialize(row);
+      return {
+        ...n,
+        id: String(n.id),
+        type: n.type ?? 'system',
+        timestamp: n.created_at ?? null,
+        read: n.read_at !== null && n.read_at !== undefined,
+      };
+    });
+
+    res.json({ notifications, unread_count: Number(unread) });
   } catch (error: any) {
     console.error('[Notifications] Error:', error.message);
-    res.json([]);
+    res.json({ notifications: [], unread_count: 0 });
   }
 });
 

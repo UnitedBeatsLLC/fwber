@@ -7,6 +7,8 @@
  * mobile push delivery. These tests lock the route contracts.
  *
  * COVERAGE:
+ * - GET /: the panel envelope + field mapping (avatar-completion row
+ *   visible), DB-error fallback (empty envelope)
  * - GET /count: happy path (counts returned), DB-error fallback (zeros)
  * - GET /unread-count: alias shape ({count, unread_count})
  * - POST /subscribe: 400 (missing endpoint), 200 upsert happy path,
@@ -23,6 +25,7 @@ const mockCount = jest.fn();
 const mockUpdateMany = jest.fn();
 const mockUpsert = jest.fn();
 const mockFindFirst = jest.fn();
+const mockFindMany = jest.fn();
 const mockUpdate = jest.fn();
 
 const mockPrisma = {
@@ -30,6 +33,7 @@ const mockPrisma = {
     count: mockCount,
     updateMany: mockUpdateMany,
     findFirst: mockFindFirst,
+    findMany: mockFindMany,
     update: mockUpdate,
   },
   push_subscriptions: {
@@ -85,6 +89,7 @@ function getHandler(method: string, path: string): Handler {
   throw new Error(`Route ${method.toUpperCase()} ${path} not found`);
 }
 
+const listHandler = getHandler('get', '/');
 const countHandler = getHandler('get', '/count');
 const unreadCountHandler = getHandler('get', '/unread-count');
 const subscribeHandler = getHandler('post', '/subscribe');
@@ -93,6 +98,68 @@ const markOneReadHandler = getHandler('post', '/:id/read');
 describe('Notifications Routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('GET /api/notifications (panel list)', () => {
+    // WHY (Phase 0 live-pass defect, Dec 19, 2026): a completed avatar
+    // generation wrote its "Your AI avatar is ready" row correctly, but
+    // the panel read "No notifications yet" — this route returned a bare
+    // array of raw rows while both panel consumers read
+    // `data.notifications || []` with {timestamp, read, type} fields.
+    // These tests pin the envelope + field mapping the panel renders.
+    it('returns the envelope with panel-shaped items and the unread count', async () => {
+      const created = new Date('2026-12-19T08:14:00.000Z');
+      mockFindMany.mockResolvedValue([
+        {
+          id: 9n,
+          user_id: 42n,
+          title: 'Your AI avatar is ready',
+          body: 'FWBer Local Studio finished generating your avatar.',
+          read_at: null,
+          created_at: created,
+          updated_at: created,
+        },
+        {
+          id: 8n,
+          user_id: 42n,
+          title: 'Older, read',
+          body: 'Already seen.',
+          read_at: created,
+          created_at: created,
+          updated_at: created,
+        },
+      ] as any);
+      mockCount.mockResolvedValue(1 as any);
+
+      const res = makeRes();
+      await listHandler({ user: { id: 42 }, query: {} }, res);
+
+      expect(mockFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { user_id: 42n } }),
+      );
+      expect(Array.isArray(res.body)).toBe(false);
+      expect(res.body.unread_count).toBe(1);
+      expect(res.body.notifications).toHaveLength(2);
+      const [first, second] = res.body.notifications;
+      expect(first).toMatchObject({
+        id: '9',
+        title: 'Your AI avatar is ready',
+        body: 'FWBer Local Studio finished generating your avatar.',
+        timestamp: created.toISOString(),
+        read: false,
+        type: 'system', // the table stores no type; the panel default applies
+      });
+      expect(second.read).toBe(true);
+    });
+
+    it('returns the empty envelope (not a bare array) when the DB errors', async () => {
+      mockFindMany.mockRejectedValue(new Error('db down') as any);
+
+      const res = makeRes();
+      await listHandler({ user: { id: 42 }, query: {} }, res);
+
+      expect(res.body).toEqual({ notifications: [], unread_count: 0 });
+    });
   });
 
   describe('GET /api/notifications/count', () => {

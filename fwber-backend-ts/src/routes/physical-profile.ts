@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import prisma from '../lib/prisma.js';
-import { generateAvatarImage } from '../lib/wingman-ai.js';
+import {
+  AvatarJobError,
+  createJob,
+  serializeJob,
+} from '../services/AvatarGenerationService.js';
 
 const router = Router();
 
@@ -148,13 +152,22 @@ router.put('/', authenticate, async (req: any, res) => {
   }
 });
 
-/** POST /api/physical-profile/avatar/request — request AI avatar generation */
+/**
+ * POST /api/physical-profile/avatar/request — request AI avatar generation.
+ *
+ * Phase 0: this endpoint previously fired `generateAvatarImage` UNawaited —
+ * a silent-failure path (catch → console.error only) of exactly the kind the
+ * pipeline design forbids. It now creates a durable generation JOB like
+ * every other path. There is no generation path outside the job spine.
+ * Consent assertions may be supplied as `consent` in the body; without them
+ * the job waits in `consent_pending` (visible, completable via
+ * POST /api/avatar/jobs/:id/consent) instead of being silently auto-consented.
+ */
 router.post('/avatar/request', authenticate, async (req: any, res) => {
   try {
     const userId = BigInt(req.user.id);
-    const { style } = req.body;
+    const { style, consent } = req.body || {};
 
-    // Mark avatar as requested so the UI can show status
     const existing = await prisma.user_profiles.findFirst({ where: { user_id: userId } });
     if (existing) {
       await prisma.user_profiles.update({
@@ -163,13 +176,30 @@ router.post('/avatar/request', authenticate, async (req: any, res) => {
       });
     }
 
-    // Trigger async generation (don't await it to avoid blocking response)
-    generateAvatarImage(userId, style || 'realistic').catch(err => {
-      console.error('[AvatarJob] Background generation failed:', err.message);
-    });
+    const result = await createJob(
+      userId,
+      {
+        mode: 'traits',
+        style: style || 'realistic',
+        consent: consent ?? null,
+      },
+      {
+        ip: req.ip || null,
+        userAgent: req.headers?.['user-agent'] ? String(req.headers['user-agent']) : null,
+      },
+    );
 
-    res.json({ success: true, status: 'requested', style: style || 'realistic' });
+    res.status(202).json({
+      success: true,
+      status: result.job.status,
+      style: result.job.style || 'realistic',
+      job: serializeJob(result.job),
+      missing_assertions: result.missingAssertions.map((a) => ({ key: a.key, label: a.label })),
+    });
   } catch (error: any) {
+    if (error instanceof AvatarJobError) {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.error('[POST /physical-profile/avatar/request]', error.message);
     res.status(500).json({ message: 'Failed to request avatar generation' });
   }
