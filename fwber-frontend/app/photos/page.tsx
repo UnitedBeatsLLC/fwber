@@ -12,6 +12,7 @@ import AppHeader from '@/components/AppHeader'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePhotos, usePhotoSettings } from '@/lib/api/photos'
 import PhotoGallery from '@/components/PhotoGallery'
+import AiGeneratedBadge, { isAiPhoto } from '@/components/AiGeneratedBadge'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth-context'
 
@@ -148,7 +149,12 @@ function SortablePhotoItem({
                  }}
                  sizes="(max-width: 768px) 50vw, 33vw"
                />
-          
+
+          {/* AI marking (R3): generated photos are badged wherever shown */}
+          {isAiPhoto(photo) && (
+            <AiGeneratedBadge className="absolute left-2 top-2 z-[10000]" />
+          )}
+
           {/* Drag Handle - BRIGHT BLUE, positioned relative to image container */}
           <div
             data-drag-handle="true"

@@ -19,6 +19,7 @@ import { blockUser, reportUser } from '@/lib/api/safety'
 import { useConfirmDialog } from '@/components/ConfirmDialog'
 import ReportModal from '@/components/ReportModal'
 import { useAuth } from '@/lib/auth-context'
+import AiGeneratedBadge from './AiGeneratedBadge'
 import { useWebSocketChat } from '@/lib/hooks/use-websocket'
 
 interface ProfileViewModalProps {
@@ -37,6 +38,7 @@ interface ProfileViewModalProps {
         is_private: boolean
         is_primary: boolean
         is_unlocked?: boolean
+        photo_type?: string
       }>
     }
   }
@@ -253,16 +255,16 @@ const handleReportSubmit = async (reason: string, details: string) => {
 
 if (!isVisible && !isOpen) return null
 
-  // Map API photos to PhotoRevealGate format
+  // Map API photos to PhotoRevealGate format. The type comes from the
+  // photo's classification (`photo_type`, R3): AI photos are visibly
+  // badged and always visible; only REAL photos go through the reveal
+  // progression. (This mapping previously hardcoded every photo to
+  // 'real', which put AI avatars through the face-reveal blur.)
   const photos = user.profile?.photos?.map(p => ({
     id: p.id.toString(),
     url: p.url,
     isPrimary: p.is_primary,
-    // Assume private photos are 'real' and public are 'ai' for now, 
-    // or just treat all as 'real' if we want to test the blur logic on everything.
-    // In a real app, we'd have a clear distinction.
-    // For testing Face Reveal, we want 'real' photos to be blurred.
-    type: 'real' as const,
+    type: (p.photo_type === 'ai' ? 'ai' : 'real') as 'ai' | 'real',
     isPrivate: p.is_private,
     isUnlocked: p.is_unlocked || locallyUnlockedPhotos.has(p.id) || isSubscribed
   })) || []
@@ -284,6 +286,7 @@ if (!isVisible && !isOpen) return null
               Primary
             </div>
           )}
+          {photo.photo_type === 'ai' && <AiGeneratedBadge className="absolute top-2 right-2" />}
         </div>
       ))}
       {(!user.profile?.photos || user.profile.photos.length === 0) && (
