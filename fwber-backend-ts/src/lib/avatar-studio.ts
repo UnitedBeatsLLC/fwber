@@ -152,17 +152,24 @@ export interface LocalStudioResult {
   provider: 'fwber-studio';
 }
 
+export interface LocalStudioSynthesis {
+  svg: string;
+  style: string;
+}
+
 /**
- * Synthesize an SVG portrait with the local studio, store it under
- * UPLOAD_DIR/avatars, register it in `photos` (metadata.source 'ai',
- * provider 'fwber-studio'), and point the profile at it. Behavior preserved
- * verbatim from the original routes/avatar.ts implementation.
+ * Synthesize the local studio's SVG portrait WITHOUT storing it or
+ * touching the profile (Avatar Pipeline Phase 1): the job service runs
+ * the safety pass and the Stage 6 mirror over the returned bytes, and the
+ * photo row is created — private, classified `photo_type: 'ai'` — only
+ * after both. Storage/profile side effects live in the pipeline now, not
+ * in the provider.
  */
-export async function synthesizeAndStoreLocalAvatar(
+export async function synthesizeLocalAvatar(
   userId: bigint,
   style: string,
   seedExtra = '',
-): Promise<LocalStudioResult> {
+): Promise<LocalStudioSynthesis> {
   const [user, profile] = await Promise.all([
     prisma.users.findUnique({ where: { id: userId }, select: { name: true } }),
     prisma.user_profiles.findFirst({ where: { user_id: userId } }),
@@ -178,6 +185,21 @@ export async function synthesizeAndStoreLocalAvatar(
     facialHair: profile?.facial_hair,
     gender: profile?.gender,
   });
+  return { svg, style };
+}
+
+/**
+ * Synthesize an SVG portrait with the local studio, store it under
+ * UPLOAD_DIR/avatars, register it in `photos` (metadata.source 'ai',
+ * provider 'fwber-studio'), and point the profile at it. Behavior preserved
+ * verbatim from the original routes/avatar.ts implementation.
+ */
+export async function synthesizeAndStoreLocalAvatar(
+  userId: bigint,
+  style: string,
+  seedExtra = '',
+): Promise<LocalStudioResult> {
+  const { svg } = await synthesizeLocalAvatar(userId, style, seedExtra);
 
   const uploadRoot = path.resolve(process.env.UPLOAD_DIR || 'uploads');
   const avatarDir = path.join(uploadRoot, 'avatars');
