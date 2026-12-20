@@ -9,6 +9,9 @@ import {
   createJob,
   attachConsent,
   serializeJob,
+  reviewJob,
+  decideSafetyReview,
+  getJobExport,
 } from '../services/AvatarGenerationService.js';
 
 /**
@@ -294,6 +297,79 @@ router.get('/jobs/:id', async (req: AuthRequest, res: Response) => {
   } catch (err: any) {
     console.error('[GET /api/avatar/jobs/:id]', err.message);
     return res.status(500).json({ message: 'Failed to load generation job' });
+  }
+});
+
+/**
+ * POST /api/avatar/jobs/:id/approve — Stage 7 approval + Stage 8 promotion
+ * in one transaction (Phase 1). Replaces the old two-PUT accept sequence
+ * (PUT /profile then PUT /photos/:id), whose partial failure could leave
+ * the profile and the photo set disagreeing.
+ */
+router.post('/jobs/:id/approve', async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = BigInt(req.user.id);
+    const jobId = BigInt(String(req.params.id));
+    const job = await reviewJob(userId, jobId, 'approved');
+    return res.json({ job: serializeJob(job) });
+  } catch (err: any) {
+    return sendJobError(res, err, 'Failed to approve avatar generation');
+  }
+});
+
+/**
+ * POST /api/avatar/jobs/:id/reject — Stage 7 rejection. The output stays
+ * private and is never primary or public; the job closes as a normal
+ * outcome (`rejected_by_user`), not a failure.
+ */
+router.post('/jobs/:id/reject', async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = BigInt(req.user.id);
+    const jobId = BigInt(String(req.params.id));
+    const job = await reviewJob(userId, jobId, 'rejected');
+    return res.json({ job: serializeJob(job) });
+  } catch (err: any) {
+    return sendJobError(res, err, 'Failed to reject avatar generation');
+  }
+});
+
+/**
+ * POST /api/avatar/jobs/:id/safety-review — the moderator decision for a
+ * reference-input job held at Stage 5 (R5). Moderators/admins only; the
+ * service re-checks the reviewer's role against the database.
+ */
+router.post('/jobs/:id/safety-review', async (req: AuthRequest, res: Response) => {
+  try {
+    const reviewerId = BigInt(req.user.id);
+    const jobId = BigInt(String(req.params.id));
+    const decision = req.body?.decision;
+    if (decision !== 'passed' && decision !== 'blocked') {
+      return res.status(400).json({ message: 'decision must be "passed" or "blocked".' });
+    }
+    const job = await decideSafetyReview(
+      reviewerId,
+      jobId,
+      decision,
+      req.body?.reason ? String(req.body.reason) : undefined,
+    );
+    return res.json({ job: serializeJob(job) });
+  } catch (err: any) {
+    return sendJobError(res, err, 'Failed to record safety review');
+  }
+});
+
+/**
+ * GET /api/avatar/jobs/:id/export — Stage 8 export data for an approved
+ * generation (owner only): the mirrored file's URL, name, and checksum.
+ */
+router.get('/jobs/:id/export', async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = BigInt(req.user.id);
+    const jobId = BigInt(String(req.params.id));
+    const data = await getJobExport(userId, jobId);
+    return res.json({ export: data });
+  } catch (err: any) {
+    return sendJobError(res, err, 'Failed to export avatar generation');
   }
 });
 
