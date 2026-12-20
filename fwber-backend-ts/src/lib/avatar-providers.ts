@@ -27,7 +27,7 @@ import OpenAI from 'openai';
 import Replicate from 'replicate';
 import * as fal from '@fal-ai/serverless-client';
 import { generateAvatarPrompt } from './wingman-ai.js';
-import { synthesizeAndStoreLocalAvatar } from './avatar-studio.js';
+import { synthesizeLocalAvatar } from './avatar-studio.js';
 
 export type AvatarErrorClass =
   | 'timeout'
@@ -148,8 +148,13 @@ export interface AvatarGenerateRequest {
 export interface AvatarArtifact {
   url: string;
   format: string;
-  /** Set only by the local studio, which stores its own output. */
-  photoId?: number;
+  /**
+   * Raw output bytes when the provider produces them in-process (the
+   * local studio). Stage 6 mirrors bytes directly; cloud artifacts carry
+   * only an ephemeral URL, which Stage 6 downloads — the URL itself is
+   * never persisted as the photo's location.
+   */
+  bytes?: Buffer | Uint8Array;
 }
 
 export interface AvatarProviderResult {
@@ -158,6 +163,12 @@ export interface AvatarProviderResult {
   latencyMs: number;
   /** Non-fatal honesty notes, e.g. an option the chosen model cannot apply. */
   warnings: string[];
+  /**
+   * Provider-native safety-checker signals, where the provider reports
+   * any (Stage 5 records these on the job; a flagged signal blocks the
+   * output before storage).
+   */
+  safetySignals?: Record<string, unknown> | null;
 }
 
 export interface AvatarProvider {
@@ -223,6 +234,10 @@ const falProvider: AvatarProvider = {
         providerRequestId: result?.request_id,
         latencyMs: Date.now() - started,
         warnings: [],
+        safetySignals: {
+          checker: 'native',
+          has_nsfw_concepts: result?.has_nsfw_concepts ?? null,
+        },
       };
     } catch (err: any) {
       throw classifyProviderError('fal', err);
@@ -283,7 +298,12 @@ const replicateProvider: AvatarProvider = {
       else if (first && typeof first.url === 'function') url = String(first.url());
       else if (first && typeof first.url === 'string') url = first.url;
       if (!url) throw new AvatarProviderError('replicate', 'unknown', 'Replicate returned no image');
-      return { artifacts: [{ url, format: 'webp' }], latencyMs: Date.now() - started, warnings };
+      return {
+        artifacts: [{ url, format: 'webp' }],
+        latencyMs: Date.now() - started,
+        warnings,
+        safetySignals: { checker: 'platform' },
+      };
     } catch (err: any) {
       throw classifyProviderError('replicate', err);
     }
@@ -323,7 +343,12 @@ const dalleProvider: AvatarProvider = {
       );
       const url = response.data?.[0]?.url;
       if (!url) throw new AvatarProviderError('dalle', 'unknown', 'DALL-E returned no image');
-      return { artifacts: [{ url, format: 'png' }], latencyMs: Date.now() - started, warnings: [] };
+      return {
+        artifacts: [{ url, format: 'png' }],
+        latencyMs: Date.now() - started,
+        warnings: [],
+        safetySignals: { checker: 'platform' },
+      };
     } catch (err: any) {
       throw classifyProviderError('dalle', err);
     }
@@ -352,12 +377,16 @@ const localStudioProvider: AvatarProvider = {
   async generate(request, signal) {
     const started = Date.now();
     const result = await withProviderTimeout('local_studio', this.latencyProfile.timeoutMs, signal, () =>
-      synthesizeAndStoreLocalAvatar(request.userId, request.style, request.seedExtra || ''),
+      synthesizeLocalAvatar(request.userId, request.style, request.seedExtra || ''),
     );
     return {
-      artifacts: [{ url: result.avatar_url, format: 'svg', photoId: result.photo_id }],
+      // Bytes, not a stored photo: the pipeline's safety pass and Stage 6
+      // mirror own storage now (Phase 1). The studio no longer writes a
+      // photo row or points the profile at its output.
+      artifacts: [{ url: '', format: 'svg', bytes: Buffer.from(result.svg, 'utf8') }],
       latencyMs: Date.now() - started,
       warnings: [],
+      safetySignals: { checker: 'none' },
     };
   },
 };
