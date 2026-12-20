@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.152] - 2026-12-20
+
+### Fixed
+- **Avatar Studio surfaces the server's specific generation messages** - the Studio's error handlers read the axios error shape (`err.response.data.message`), but the app client throws its own `ApiError`, so every server refusal collapsed into the generic "Failed to generate avatar" banner. Handlers now map the real error shape, so the server's specific refusal text reaches the user verbatim.
+- **Avatar Studio defaults to an available provider** - the Studio hardcoded `dalle` as its initial provider even where that provider is unavailable. The initial selection now resolves from the providers response (first available), and unavailable providers are labeled "— unavailable" in the picker.
+- **Notifications panel receives data** - `GET /api/notifications` returned a bare array while both panel consumers read an envelope, so the panel rendered empty forever even though completion notifications were written. The route now returns `{notifications, unread_count}` with the field mapping the panel expects; avatar completion notifications now appear.
+
 ## [2.3.151] - 2026-12-19
 
 ### Added

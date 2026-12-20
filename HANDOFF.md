@@ -1,3 +1,9 @@
+## Session 2026-12-20 (FWBer main) - v2.3.152: Phase 0 live-pass surface fixes
+
+**What shipped**
+- **Three surface fixes from the v2.3.151 live pass (commits 10a84e91, 37d9eb52)** - (1) Avatar Studio error handlers read the app's real `ApiError` shape, so the server's specific generation-refusal messages surface verbatim instead of the generic banner; (2) the Studio's initial provider resolves from the providers response (first available) and unavailable providers are labeled in the picker; (3) `GET /api/notifications` returns the `{notifications, unread_count}` envelope the panel consumers read, so completion notifications actually appear (the writer was never broken — the route shape was).
+- **Release composition** - cut from the approved tree at 37d9eb52 + this bump, pushed as tag `release-v2.3.152`. Deliberately NOT in this release: the Phase 1 stack (staged, ships as its own release with SQL 0002 + the backfill in its window), the main-drift range (unruled behaviors + a frontend compile break, pending Robert's rulings), and the cross-links footer commit (staged for a later release). Production was v2.3.151; box reset to the release tag, no schema/SQL/env changes in this window.
+
 ## Session 2026-12-19 (FWBer main) - v2.3.151: avatar pipeline Phase 0 (job spine)
 
 **What shipped**
