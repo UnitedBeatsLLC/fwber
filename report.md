@@ -124,6 +124,24 @@ advanced through v2.3.150 with One UI + ages rulings; stale git lock cleared.
 - Commit: `d11ef9062`.
 
 **Still blocked (unchanged):**
-- `AppHeader.tsx` other-lane dirty (89/89 indent-only) blocks `git merge origin/main`
-  and therefore push. Escalated to Robert (T3).
 - Push/deploy gate for the parity slice (`prisma db push`) still owner-gated.
+
+### Cycle 2026-12-19b — origin/main MERGE LANDED
+
+**Verified deltas:**
+- **Merge unblocked and completed.** AppHeader other-lane work (89/89 indent-only)
+  preserved via `git stash push` → merge `origin/main` (clean, no conflicts) →
+  `git stash pop` restored the indent-only delta on the merged tree. External patch
+  backup at `$env:TEMP\AppHeader-other-lane.patch` (20,998 bytes) kept as belt-and-
+  suspenders. Nothing stranded, nothing overwritten.
+- Merge commit `ae8f0d652` brings upstream v2.3.146–150: ages/DOB hard gate
+  (rulings 1c/2c/3a), DOB register + retrofill banner, **parity mode removed —
+  ONE UI**, avatar form flattened, `BUILDER-PROMPT.md` + `prompts.txt`, honest
+  landing/vouch copy, ads.txt, ws apex tidy, safety/payments auth gate.
+- Post-merge checks (verified this pass):
+  - backend `tsc --noEmit` clean; **714/714 tests (82 suites)**
+  - frontend `tsc --noEmit` clean; **43/43 tests** (up from 35 — merge brought
+    date-of-birth + dob-gate-error suites)
+- `AppHeader.tsx` remains other-lane dirty (indent-only) — still hands-off.
+
+**Next:** push (checks green), then parity §7.4–7.6 remaining slices under One UI.
