@@ -203,6 +203,7 @@ router.get("/", authenticate, async (req: any, res) => {
 					url: filePathToUrl(ph.file_path),
 					is_private: ph.is_private || false,
 					is_primary: ph.is_primary || false,
+					photo_type: ph.photo_type || "real",
 				})),
 			},
 		});
@@ -1391,6 +1392,7 @@ router.get("/:id", authenticate, async (req: any, res) => {
 					url: filePathToUrl(ph.file_path),
 					is_private: ph.is_private || false,
 					is_primary: ph.is_primary || false,
+					photo_type: ph.photo_type || "real",
 				})),
 				vouches: [],
 				relationship_links: relationshipLinks.map((l: any) => ({
