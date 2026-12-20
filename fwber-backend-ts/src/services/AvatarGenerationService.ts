@@ -1,14 +1,25 @@
 /**
- * AvatarGenerationService — the avatar pipeline job spine (Phase 0).
+ * AvatarGenerationService — the avatar pipeline job spine (Phases 0–1).
  *
- * Design: mining/avatar-pipeline-2026-12-18/report.md §3 Stages 2–4 + §6
- * Phase 0. Every generation is a row in `avatar_generation_jobs` with a
+ * Design: mining/avatar-pipeline-2026-12-18/report.md §3 Stages 2–8 + §6
+ * Phases 0–1. Every generation is a row in `avatar_generation_jobs` with a
  * durable, user-visible state machine:
  *
- *   consent_pending → queued → routing → generating → completed
- *                                                ↘ failed_retryable (auto-retry w/ backoff)
- *                                                ↘ failed_terminal (policy / invalid — plain-language reason)
- *                                                ↘ dead_lettered (attempts exhausted; row + failed_jobs entry preserved)
+ *   consent_pending → queued → routing → generating → safety_pending
+ *     → storing → awaiting_review → avatar_set (owner approval, Stage 7/8)
+ *               ↘ safety_blocked (prompt screen or provider checker verdict)
+ *               ↘ safety_review (reference-input hold, R5 — moderator decides)
+ *               ↘ rejected_by_user (owner rejection; output stays private)
+ *               ↘ failed_retryable (auto-retry w/ backoff)
+ *               ↘ failed_terminal (invalid request — plain-language reason)
+ *               ↘ dead_lettered (attempts exhausted; row + failed_jobs entry preserved)
+ *
+ * Phase 1 invariants, enforced here:
+ *  - Provider output is mirrored into app storage (Stage 6) and created
+ *    as a PRIVATE photo classified `photo_type: 'ai'` — never primary,
+ *    never public, never a hot-linked provider URL.
+ *  - Nothing becomes the profile avatar except the single-transaction
+ *    promotion in `reviewJob('approved')`.
  *
  * Invariants enforced here, not by UI politeness:
  *  - A job without a consent record is NEVER admitted to the queue.
@@ -37,6 +48,9 @@ import {
   RETRYABLE_ERROR_CLASSES,
   type AvatarProvider,
 } from '../lib/avatar-providers.js';
+import { screenAvatarPrompt, decideOutputSafety } from '../lib/avatar-safety.js';
+import { mirrorAvatarOutput, deleteMirroredAvatarOutput } from '../lib/avatar-storage.js';
+import { maybeChargeAvatarGeneration } from '../lib/avatar-metering.js';
 
 export const MAX_JOB_ATTEMPTS = 3;
 export const LEASE_MS = 150_000; // > the 90s contractual provider timeout + storage
@@ -266,11 +280,28 @@ export function serializeJob(job: any) {
     attempts: job.attempts,
     max_attempts: MAX_JOB_ATTEMPTS,
     user_message: job.user_message ?? null,
+    safety: {
+      verdict: job.safety_verdict ?? null,
+      detail: job.safety_detail ?? null,
+      requires_human_review: Boolean(
+        job.safety_detail && typeof job.safety_detail === 'object'
+          ? (job.safety_detail as any).requires_human_review
+          : false,
+      ),
+    },
+    review: {
+      decision: job.review_decision ?? null,
+      reviewed_at: job.reviewed_at ?? null,
+    },
     output:
-      job.status === 'completed'
+      job.output_photo_id &&
+      ['awaiting_review', 'safety_review', 'approved', 'avatar_set', 'rejected_by_user', 'completed'].includes(
+        job.status,
+      )
         ? {
-            photo_id: job.output_photo_id ? Number(job.output_photo_id) : null,
+            photo_id: Number(job.output_photo_id),
             url: job.output_url ?? null,
+            sha256: job.output_sha256 ?? null,
           }
         : null,
     created_at: job.created_at ?? null,
@@ -474,6 +505,66 @@ export async function processClaimedJob(job: any, workerId: string) {
       where: { id: jobId },
       data: { prompt_text: prompt },
     });
+
+    // Stage 5, point 1 — prompt screen at queue admission. A blocked
+    // prompt is terminal: no provider is called and the job is never
+    // retried (retrying a blocked generation would be a policy bypass).
+    await prisma.avatar_generation_jobs.updateMany({
+      where: { id: jobId, claimed_by: workerId },
+      data: { status: 'safety_pending' },
+    });
+    const promptScreen = screenAvatarPrompt(prompt);
+    if (promptScreen.verdict === 'blocked') {
+      await prisma.avatar_generation_jobs.update({
+        where: { id: jobId },
+        data: {
+          status: 'safety_blocked',
+          safety_verdict: 'blocked',
+          safety_detail: {
+            stage: 'prompt',
+            reason_codes: promptScreen.reasonCodes,
+            requires_human_review: false,
+          } as any,
+          last_error: promptScreen.message,
+          user_message: promptScreen.message,
+          claimed_by: null,
+          claim_expires_at: null,
+          heartbeat_at: null,
+          completed_at: new Date(),
+        },
+      });
+      try {
+        await prisma.security_events.create({
+          data: {
+            event: 'avatar.safety.blocked',
+            user_id: userId,
+            severity: 'high',
+            context: {
+              job_id: Number(jobId),
+              stage: 'prompt',
+              reason_codes: promptScreen.reasonCodes,
+            } as any,
+          },
+        });
+      } catch {
+        /* best-effort ledger */
+      }
+      await AutonomousService.logAction('avatar.job.safety', 'Failed', {
+        job_id: Number(jobId),
+        verdict: 'blocked',
+        stage: 'prompt',
+        reason_codes: promptScreen.reasonCodes,
+      });
+      await prisma.user_profiles.updateMany({
+        where: { user_id: userId },
+        data: { avatar_status: 'failed' },
+      });
+      return;
+    }
+    await prisma.avatar_generation_jobs.updateMany({
+      where: { id: jobId, claimed_by: workerId },
+      data: { status: 'generating' },
+    });
     await prisma.user_profiles.updateMany({
       where: { user_id: userId },
       data: { avatar_prompt: prompt, avatar_status: 'generating' },
@@ -529,36 +620,121 @@ export async function processClaimedJob(job: any, workerId: string) {
           });
         }
 
-        // Storage hand-off (Phase 0 behavior preserved: cloud outputs are
-        // registered as a photos row pointing at the provider URL and set
-        // primary; download-and-mirror is Phase 1). The local studio stores
-        // its own file + row inside generate().
-        let outputPhotoId: number | null = artifact.photoId ?? null;
-        let outputUrl: string = artifact.url;
-        if (!artifact.photoId) {
-          const photo = await prisma.photos.create({
+        // Stage 5, point 2 — output safety decision from the provider's
+        // own checker signals. A flagged output is blocked BEFORE storage:
+        // it is never mirrored, never becomes a photo, never shown.
+        await prisma.avatar_generation_jobs.updateMany({
+          where: { id: jobId, claimed_by: workerId },
+          data: { status: 'safety_pending' },
+        });
+        const outputSafety = decideOutputSafety({
+          mode: job.mode,
+          safetySignals: result.safetySignals ?? null,
+        });
+        const safetyDetail = {
+          stage: 'output',
+          reason_codes: outputSafety.reasonCodes,
+          requires_human_review: outputSafety.requiresHumanReview,
+          provider_safety_signals: result.safetySignals ?? null,
+          prompt_screen: { verdict: promptScreen.verdict },
+        };
+        if (outputSafety.verdict === 'blocked') {
+          await prisma.avatar_generation_jobs.update({
+            where: { id: jobId },
             data: {
-              user_id: userId,
-              file_path: artifact.url,
-              is_primary: true,
-              is_private: false,
-              metadata: {
-                source: 'ai',
-                provider: provider.id === 'dalle' ? 'openai' : provider.id,
-                job_id: Number(jobId),
-              } as any,
-              filename: `avatar-${userId}-${Date.now()}.webp`,
-              original_filename: 'ai-avatar.webp',
-              mime_type: 'image/webp',
-              file_size: 0,
+              status: 'safety_blocked',
+              provider_actual: provider.id,
+              provider_attempts: attemptsLog as any,
+              safety_verdict: 'blocked',
+              safety_detail: safetyDetail as any,
+              last_error: outputSafety.message,
+              user_message: outputSafety.message,
+              claimed_by: null,
+              claim_expires_at: null,
+              heartbeat_at: null,
+              completed_at: new Date(),
             },
           });
-          outputPhotoId = Number(photo.id);
+          try {
+            await prisma.security_events.create({
+              data: {
+                event: 'avatar.safety.blocked',
+                user_id: userId,
+                severity: 'medium',
+                context: {
+                  job_id: Number(jobId),
+                  stage: 'output',
+                  provider: provider.id,
+                  reason_codes: outputSafety.reasonCodes,
+                } as any,
+              },
+            });
+          } catch {
+            /* best-effort ledger */
+          }
+          await AutonomousService.logAction('avatar.job.safety', 'Failed', {
+            job_id: Number(jobId),
+            verdict: 'blocked',
+            stage: 'output',
+            reason_codes: outputSafety.reasonCodes,
+          });
           await prisma.user_profiles.updateMany({
             where: { user_id: userId },
-            data: { avatar_url: artifact.url, avatar_status: 'completed' },
+            data: { avatar_status: 'failed' },
           });
+          return;
         }
+
+        // Stage 6 — download-and-mirror. The provider URL is an input to
+        // this step only; the photo row is created (private, classified
+        // 'ai', NOT primary) only after the file + thumbnail are confirmed
+        // on disk. A mirror failure throws into the attempt handling below
+        // (bounded retry; on exhaustion the job fails visibly with the
+        // save-failure message — see the chain-failure branch).
+        await prisma.avatar_generation_jobs.updateMany({
+          where: { id: jobId, claimed_by: workerId },
+          data: { status: 'storing' },
+        });
+        const mirrored = await mirrorAvatarOutput({
+          userId,
+          jobId,
+          artifact,
+        });
+        let photo: any;
+        try {
+          photo = await prisma.photos.create({
+            data: {
+              user_id: userId,
+              file_path: mirrored.filePath,
+              thumbnail_path: mirrored.thumbnailPath,
+              is_primary: false,
+              is_private: true,
+              photo_type: 'ai',
+              metadata: {
+                source: 'ai',
+                ai_generated: true,
+                provider: provider.id,
+                job_id: Number(jobId),
+              } as any,
+              filename: mirrored.filename,
+              original_filename: mirrored.originalFilename,
+              mime_type: mirrored.mimeType,
+              file_size: mirrored.fileSize,
+              width: mirrored.width,
+              height: mirrored.height,
+            },
+          });
+        } catch (err) {
+          await deleteMirroredAvatarOutput(mirrored);
+          throw err;
+        }
+        const outputPhotoId = Number(photo.id);
+        const outputUrl = mirrored.publicUrl;
+
+        // Token-metering hook (R2) — dormant by default; see
+        // lib/avatar-metering.ts. It can only charge when a price has
+        // been explicitly configured alongside the enable flag.
+        await maybeChargeAvatarGeneration(userId, jobId);
 
         // Honest labeling: substitution + per-model warnings are user-visible.
         const notes: string[] = [];
@@ -566,15 +742,23 @@ export async function processClaimedJob(job: any, workerId: string) {
           notes.push(`Generated with ${provider.label} instead of ${requestedLabel}.`);
         }
         notes.push(...result.warnings);
+        if (outputSafety.message) notes.push(outputSafety.message);
 
+        // The job lands in its HELD state: awaiting the owner's review
+        // (Stage 7), or the moderator safety review first for
+        // reference-input jobs (R5). Neither state is primary or public.
+        const heldStatus = outputSafety.verdict === 'review' ? 'safety_review' : 'awaiting_review';
         await prisma.avatar_generation_jobs.update({
           where: { id: jobId },
           data: {
-            status: 'completed',
+            status: heldStatus,
             provider_actual: provider.id,
             provider_attempts: attemptsLog as any,
-            output_photo_id: outputPhotoId ? BigInt(outputPhotoId) : null,
+            safety_verdict: outputSafety.verdict,
+            safety_detail: safetyDetail as any,
+            output_photo_id: BigInt(outputPhotoId),
             output_url: outputUrl,
+            output_sha256: mirrored.sha256,
             user_message: notes.length > 0 ? notes.join(' ') : null,
             last_error: null,
             claimed_by: null,
@@ -583,27 +767,38 @@ export async function processClaimedJob(job: any, workerId: string) {
             completed_at: new Date(),
           },
         });
+        await prisma.user_profiles.updateMany({
+          where: { user_id: userId },
+          data: { avatar_status: heldStatus },
+        });
 
         await AutonomousService.logAction('avatar.job.provider_attempt', 'Completed', {
           job_id: Number(jobId),
           provider: provider.id,
           latency_ms: result.latencyMs,
         });
-        await AutonomousService.logAction('avatar.job.completed', 'Completed', {
+        await AutonomousService.logAction('avatar.job.safety', 'Completed', {
+          job_id: Number(jobId),
+          verdict: outputSafety.verdict,
+          stage: 'output',
+        });
+        await AutonomousService.logAction('avatar.job.stored', 'Completed', {
           job_id: Number(jobId),
           provider_actual: provider.id,
           photo_id: outputPhotoId,
+          sha256: mirrored.sha256,
         });
 
         // Stage 7 plumbing: the socket event the frontend listens for, plus
-        // the durable notifications row (socket delivery failure degrades to
-        // the row + the gallery; it never blocks the job).
+        // the durable notifications row (socket delivery failure degrades
+        // to the row + the gallery; it never blocks the job).
         try {
           pushToUser(Number(userId), 'avatar_generated', {
             type: 'avatar_generated',
             job_id: Number(jobId),
             photo_id: outputPhotoId,
             url: outputUrl,
+            status: heldStatus,
             provider_actual: provider.id,
             provider_actual_label: provider.label,
             message: notes.length > 0 ? notes.join(' ') : null,
@@ -613,13 +808,18 @@ export async function processClaimedJob(job: any, workerId: string) {
         }
         await ActivityNotificationService.notify(
           userId,
-          'Your AI avatar is ready',
-          notes.length > 0 ? notes.join(' ') : `${provider.label} finished generating your avatar.`,
+          heldStatus === 'safety_review' ? 'Your AI avatar is under review' : 'Your AI avatar is ready',
+          heldStatus === 'safety_review'
+            ? outputSafety.message || 'Your generated avatar is being held for a safety review.'
+            : notes.length > 0
+              ? notes.join(' ')
+              : `${provider.label} finished generating your avatar. Review it to add it to your profile.`,
           {
             type: 'avatar_generated',
             job_id: Number(jobId),
             photo_id: outputPhotoId,
             url: outputUrl,
+            status: heldStatus,
             provider_actual: provider.id,
           },
         );
@@ -656,16 +856,29 @@ export async function processClaimedJob(job: any, workerId: string) {
           await prisma.avatar_generation_jobs.update({
             where: { id: jobId },
             data: {
-              status: 'failed_terminal',
+              status: 'safety_blocked',
               provider_actual: provider.id,
               provider_attempts: attemptsLog as any,
+              safety_verdict: 'blocked',
+              safety_detail: {
+                stage: 'provider',
+                reason_codes: ['provider_policy_refusal'],
+                requires_human_review: false,
+              } as any,
               last_error: classified.message,
               user_message:
                 'The AI provider refused this generation under its content policy. Adjust your traits or style and start a new generation.',
               claimed_by: null,
               claim_expires_at: null,
               heartbeat_at: null,
+              completed_at: new Date(),
             },
+          });
+          await AutonomousService.logAction('avatar.job.safety', 'Failed', {
+            job_id: Number(jobId),
+            verdict: 'blocked',
+            stage: 'provider',
+            reason_codes: ['provider_policy_refusal'],
           });
           await prisma.user_profiles.updateMany({
             where: { user_id: userId },
@@ -724,8 +937,9 @@ export async function processClaimedJob(job: any, workerId: string) {
           provider_attempts: attemptsLog as any,
           last_error: exhaustedMessage,
           next_attempt_at: new Date(Date.now() + backoff),
-          user_message:
-            'Generation hit a temporary problem with the AI providers. It will retry automatically — you can leave this page.',
+          user_message: /download|stored output|size limit|no space|disk/i.test(exhaustedMessage)
+            ? "The generator's result could not be saved. It will retry automatically — you can leave this page."
+            : 'Generation hit a temporary problem with the AI providers. It will retry automatically — you can leave this page.',
           claimed_by: null,
           claim_expires_at: null,
           heartbeat_at: null,
@@ -740,6 +954,241 @@ export async function processClaimedJob(job: any, workerId: string) {
   } finally {
     clearInterval(heartbeat);
   }
+}
+
+// ─── Stage 5 human review (reference-input hold, R5) ────────────────────────
+
+/**
+ * Record a moderator's safety decision for a job in `safety_review`.
+ * A 'passed' decision moves the job to the owner's review gate
+ * (`awaiting_review`); a 'blocked' decision is terminal and the output
+ * stays private forever. The decision is written to `moderation_actions`
+ * (metadata carries the job/photo ids — the table's artifact FK targets
+ * proximity artifacts, so avatar jobs ride in metadata) and to
+ * `security_events`.
+ */
+export async function decideSafetyReview(
+  reviewerId: bigint,
+  jobId: bigint,
+  decision: 'passed' | 'blocked',
+  reason?: string,
+) {
+  const reviewer = await prisma.users.findUnique({
+    where: { id: reviewerId },
+    select: { is_moderator: true, role: true },
+  });
+  if (!reviewer || !(reviewer.is_moderator || reviewer.role === 'admin' || reviewer.role === 'moderator')) {
+    throw new AvatarJobError(403, 'Moderator access required.');
+  }
+  const job = await prisma.avatar_generation_jobs.findUnique({ where: { id: jobId } });
+  if (!job) throw new AvatarJobError(404, 'Generation job not found.');
+  if (job.status !== 'safety_review') {
+    throw new AvatarJobError(409, 'This generation is not waiting for a safety review.');
+  }
+
+  const detail =
+    job.safety_detail && typeof job.safety_detail === 'object' ? { ...(job.safety_detail as any) } : {};
+  detail.review = {
+    decision,
+    reviewed_by: Number(reviewerId),
+    reviewed_at: new Date().toISOString(),
+    reason: reason || null,
+  };
+
+  const updated = await prisma.avatar_generation_jobs.update({
+    where: { id: jobId },
+    data:
+      decision === 'passed'
+        ? {
+            status: 'awaiting_review',
+            safety_verdict: 'passed',
+            safety_detail: detail as any,
+            user_message: 'The safety review is complete. Review your avatar to add it to your profile.',
+          }
+        : {
+            status: 'safety_blocked',
+            safety_verdict: 'blocked',
+            safety_detail: detail as any,
+            user_message:
+              'This generation did not pass its safety review and will not be added to your profile. ' +
+              'Start a new generation, or contact support if you think this was a mistake.',
+          },
+  });
+
+  try {
+    await prisma.moderation_actions.create({
+      data: {
+        moderator_id: reviewerId,
+        target_user_id: job.user_id,
+        action_type: decision === 'passed' ? 'avatar_safety_review_passed' : 'avatar_safety_review_blocked',
+        reason: reason || 'Avatar generation safety review',
+        metadata: {
+          job_id: Number(jobId),
+          photo_id: job.output_photo_id ? Number(job.output_photo_id) : null,
+        } as any,
+      },
+    });
+  } catch (err: any) {
+    console.error('[AvatarJobs] Failed to write safety-review moderation action:', err.message);
+  }
+  try {
+    await prisma.security_events.create({
+      data: {
+        event: 'avatar.safety.review_decided',
+        user_id: job.user_id,
+        severity: decision === 'passed' ? 'low' : 'medium',
+        context: { job_id: Number(jobId), decision, reviewer_id: Number(reviewerId) } as any,
+      },
+    });
+  } catch {
+    /* best-effort ledger */
+  }
+  await AutonomousService.logAction('avatar.job.safety', 'Completed', {
+    job_id: Number(jobId),
+    verdict: decision,
+    stage: 'human_review',
+  });
+  await ActivityNotificationService.notify(
+    job.user_id,
+    decision === 'passed' ? 'Your AI avatar passed its safety review' : 'Your AI avatar did not pass its safety review',
+    decision === 'passed'
+      ? 'Review your avatar to add it to your profile.'
+      : 'The generated avatar was not approved and stays private.',
+    { type: 'avatar_safety_review', job_id: Number(jobId), decision },
+  );
+  return updated;
+}
+
+// ─── Stage 7 review gate + Stage 8 atomic promotion ─────────────────────────
+
+/**
+ * The owner's review decision for a held generation.
+ *
+ * 'approved' runs the Stage 8 promotion as ONE transaction: demote the
+ * previous primary, promote this photo (and make it public), point the
+ * profile's avatar_url at it, and close the job `avatar_set` — all inside
+ * `prisma.$transaction`, so a failure mid-request leaves the old avatar
+ * fully intact and the job still `awaiting_review`. The photo must be
+ * classified `photo_type: 'ai'`: promotion never increments real-photo
+ * visibility, never satisfies a face reveal, and never counts toward
+ * photo verification — those systems key off real photos, and this is
+ * enforced here, in one place.
+ *
+ * 'rejected' closes the job `rejected_by_user`; the output stays private
+ * (retained until the owner deletes the photo, per R4) and is never
+ * primary or public.
+ */
+export async function reviewJob(userId: bigint, jobId: bigint, decision: 'approved' | 'rejected') {
+  if (decision === 'rejected') {
+    const job = await prisma.avatar_generation_jobs.findFirst({
+      where: { id: jobId, user_id: userId },
+    });
+    if (!job) throw new AvatarJobError(404, 'Generation job not found.');
+    if (job.status === 'safety_review') {
+      throw new AvatarJobError(
+        409,
+        'This generation is still under a safety review. It stays private and off your profile either way.',
+      );
+    }
+    if (job.status !== 'awaiting_review') {
+      throw new AvatarJobError(409, 'This generation is not waiting for your review.');
+    }
+    const updated = await prisma.avatar_generation_jobs.update({
+      where: { id: jobId },
+      data: {
+        status: 'rejected_by_user',
+        review_decision: 'rejected',
+        reviewed_at: new Date(),
+        user_message: 'You rejected this avatar. It stays private in your photos unless you delete it.',
+      },
+    });
+    await AutonomousService.logAction('avatar.job.reviewed', 'Completed', {
+      job_id: Number(jobId),
+      decision: 'rejected',
+    });
+    return updated;
+  }
+
+  const promoted = await prisma.$transaction(async (tx: any) => {
+    const job = await tx.avatar_generation_jobs.findFirst({
+      where: { id: jobId, user_id: userId },
+    });
+    if (!job) throw new AvatarJobError(404, 'Generation job not found.');
+    if (job.status === 'safety_review') {
+      throw new AvatarJobError(
+        409,
+        'This generation is still under a safety review and cannot be added to your profile yet.',
+      );
+    }
+    if (job.status !== 'awaiting_review') {
+      throw new AvatarJobError(409, 'This generation is not waiting for your review.');
+    }
+    if (!job.output_photo_id || !job.output_url) {
+      throw new AvatarJobError(409, 'This generation has no stored output to promote.');
+    }
+    const photo = await tx.photos.findFirst({
+      where: { id: job.output_photo_id, user_id: userId },
+    });
+    if (!photo) throw new AvatarJobError(404, 'Generated photo not found.');
+    if (photo.photo_type !== 'ai') {
+      throw new AvatarJobError(409, 'Only an AI-classified generated photo can be promoted here.');
+    }
+
+    await tx.photos.updateMany({
+      where: { user_id: userId, is_primary: true },
+      data: { is_primary: false },
+    });
+    await tx.photos.update({
+      where: { id: photo.id },
+      data: { is_primary: true, is_private: false },
+    });
+    await tx.user_profiles.updateMany({
+      where: { user_id: userId },
+      data: { avatar_url: job.output_url, avatar_status: 'completed' },
+    });
+    const updated = await tx.avatar_generation_jobs.update({
+      where: { id: jobId },
+      data: {
+        status: 'avatar_set',
+        review_decision: 'approved',
+        reviewed_at: new Date(),
+        user_message: null,
+      },
+    });
+    return updated;
+  });
+
+  await AutonomousService.logAction('avatar.job.reviewed', 'Completed', {
+    job_id: Number(jobId),
+    decision: 'approved',
+  });
+  await AutonomousService.logAction('avatar.job.avatar_set', 'Completed', {
+    job_id: Number(jobId),
+    photo_id: promoted.output_photo_id ? Number(promoted.output_photo_id) : null,
+  });
+  return promoted;
+}
+
+/** Stage 8 export data for an approved generation (owner only). */
+export async function getJobExport(userId: bigint, jobId: bigint) {
+  const job = await prisma.avatar_generation_jobs.findFirst({
+    where: { id: jobId, user_id: userId },
+  });
+  if (!job) throw new AvatarJobError(404, 'Generation job not found.');
+  if (!['approved', 'avatar_set'].includes(job.status) || !job.output_photo_id) {
+    throw new AvatarJobError(409, 'Only an approved generation can be exported.');
+  }
+  const photo = await prisma.photos.findFirst({
+    where: { id: job.output_photo_id, user_id: userId },
+  });
+  if (!photo) throw new AvatarJobError(404, 'Generated photo not found.');
+  return {
+    job_id: Number(job.id),
+    photo_id: Number(photo.id),
+    url: job.output_url,
+    filename: photo.filename,
+    sha256: job.output_sha256 ?? null,
+  };
 }
 
 // ─── Worker loop ────────────────────────────────────────────────────────────
