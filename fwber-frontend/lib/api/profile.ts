@@ -134,6 +134,7 @@ export interface UserProfile {
       is_primary: boolean;
       is_unlocked?: boolean;
       unlock_price?: number;
+      photo_type?: string;
     }>;
     vouches?: Array<{
       type: 'safe' | 'fun' | 'hot';
