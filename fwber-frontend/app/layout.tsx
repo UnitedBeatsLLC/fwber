@@ -24,6 +24,7 @@ import AssetRecovery from '@/components/AssetRecovery'
 import { AuthenticatedRealtimeProvider } from '@/components/AuthenticatedRealtimeProvider'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import GlobalSubpageNav from '@/components/GlobalSubpageNav'
+import SiteFooter from '@/components/SiteFooter'
 import NativeForegroundNotificationBridge from '@/components/NativeForegroundNotificationBridge'
 import NativeExpoPushTokenBridge from '@/components/NativeExpoPushTokenBridge'
 
@@ -170,6 +171,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <TooltipProvider>
                       <div className="relative flex min-h-screen flex-col">
                         <div className="flex-1">{children}</div>
+                        <SiteFooter />
                       </div>
                     </TooltipProvider>
                     <FeedbackModal />
