@@ -489,7 +489,7 @@ export default function PublicProfilePage() {
                   id: String(ph.id),
                   url: ph.url,
                   isPrimary: ph.is_primary,
-                  type: 'real',
+                  type: ph.photo_type === 'ai' ? 'ai' : 'real',
                   isPrivate: ph.is_private,
                   isUnlocked: ph.is_unlocked,
                   unlockPrice: ph.unlock_price

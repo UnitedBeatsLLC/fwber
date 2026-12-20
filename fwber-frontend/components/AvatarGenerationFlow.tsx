@@ -23,6 +23,7 @@ import {
   resolveProviderSelection,
   type AvatarProviderInfo,
 } from '@/lib/avatar-generation'
+import AiGeneratedBadge, { isAiPhoto } from '@/components/AiGeneratedBadge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useWebSocket } from '@/lib/hooks/use-websocket'
 import { useAuth } from '@/lib/auth-context'
@@ -72,9 +73,12 @@ interface AvatarGalleryPhoto {
   url?: string
   thumbnail_url?: string
   file_path?: string
+  photo_type?: string
   metadata?: {
     source?: string
     provider?: string
+    ai_generated?: boolean
+    job_id?: number
   }
 }
 
@@ -127,6 +131,11 @@ export default function AvatarGenerationFlow({
   // fast-path, the poll is the guarantee.
   const [activeJobId, setActiveJobId] = useState<number | null>(null)
   const [completionNote, setCompletionNote] = useState<string | null>(null)
+  // Phase 1 review gate: a completed generation is HELD (private, not the
+  // profile avatar) until the owner approves it. Reference-input jobs are
+  // held one step earlier — under a moderator safety review (R5) — and
+  // cannot be approved until that review passes.
+  const [jobSafetyHeld, setJobSafetyHeld] = useState(false)
 
   const consentComplete =
     consentSelf && consentMarking && (mode === 'traits' || consentReference)
@@ -214,9 +223,12 @@ export default function AvatarGenerationFlow({
           if (data.provider_actual_label) notes.push(`Generated with ${data.provider_actual_label}.`)
           if (data.message) notes.push(data.message)
           setCompletionNote(notes.length > 0 ? notes.join(' ') : null)
+          setJobSafetyHeld(data.status === 'safety_review')
           setStep('preview')
           setError(null)
-          setActiveJobId(null)
+          // Keep the job id: approval/rejection act on the JOB (the
+          // single-transaction promotion), not on the photo directly.
+          if (data.job_id) setActiveJobId(data.job_id)
         }
       }
     }
@@ -227,7 +239,7 @@ export default function AvatarGenerationFlow({
     queryFn: async (): Promise<AvatarGalleryPhoto[]> => {
       const galleryRes = await api.get<{ data: AvatarGalleryPhoto[] }>('/photos')
       const photos: AvatarGalleryPhoto[] = (galleryRes as any)?.data || []
-      return photos.filter((photo: any) => photo.metadata?.source === 'ai')
+      return photos.filter((photo: any) => isAiPhoto(photo))
     },
     enabled: view === 'gallery',
   })
@@ -335,33 +347,55 @@ export default function AvatarGenerationFlow({
     queryFn: async (): Promise<any> => {
       return await api.get(`/avatar/jobs/${activeJobId}`)
     },
-    enabled: step === 'generating' && activeJobId !== null,
+    // Polls through the generating step AND while a preview is safety-held
+    // (the moderator decision lands asynchronously; the poll is how the
+    // owner sees the hold lift).
+    enabled: activeJobId !== null && (step === 'generating' || (step === 'preview' && jobSafetyHeld)),
     refetchInterval: 2500,
   })
 
   const liveJob: any = (jobQuery.data as any)?.job ?? (jobQuery.data as any)?.data?.job ?? null
 
   useEffect(() => {
-    if (!liveJob || step !== 'generating') return
-    if (liveJob.status === 'completed' && liveJob.output?.url) {
+    if (!liveJob) return
+    const heldReady =
+      (liveJob.status === 'awaiting_review' || liveJob.status === 'completed') && liveJob.output?.url
+    const safetyHeld = liveJob.status === 'safety_review' && liveJob.output?.url
+    if ((heldReady || safetyHeld) && (step === 'generating' || (step === 'preview' && jobSafetyHeld))) {
       setGeneratedAvatar(liveJob.output.url)
       setGeneratedPhotoId(liveJob.output.photo_id)
       const notes: string[] = []
       if (liveJob.provider_actual_label) notes.push(`Generated with ${liveJob.provider_actual_label}.`)
       if (liveJob.user_message) notes.push(liveJob.user_message)
       setCompletionNote(notes.length > 0 ? notes.join(' ') : null)
+      setJobSafetyHeld(Boolean(safetyHeld))
       setStep('preview')
       setError(null)
-      setActiveJobId(null)
-    } else if (liveJob.status === 'failed_terminal' || liveJob.status === 'dead_lettered') {
+      // activeJobId is retained: the preview's Approve/Reject act on it.
+    } else if (
+      step === 'generating' &&
+      (liveJob.status === 'failed_terminal' ||
+        liveJob.status === 'dead_lettered' ||
+        liveJob.status === 'safety_blocked')
+    ) {
       setError(liveJob.user_message || 'Avatar generation failed. Please try again.')
       setActiveJobId(null)
+      setJobSafetyHeld(false)
       setStep('style')
     }
-  }, [liveJob, step])
+  }, [liveJob, step, jobSafetyHeld])
 
+  // Stage 7 approval + Stage 8 promotion are ONE server-side transaction
+  // (POST /avatar/jobs/:id/approve) — the old two-PUT accept sequence
+  // (PUT /profile, then PUT /photos/:id) could half-promote on a partial
+  // failure. Legacy gallery photos with no job behind them keep the old
+  // path; they predate the pipeline and carry no review gate.
   const acceptMutation = useMutation({
     mutationFn: async () => {
+      if (activeJobId) {
+        await api.post(`/avatar/jobs/${activeJobId}/approve`, {})
+        return
+      }
       await api.put('/profile', { avatar_url: generatedAvatar })
 
       if (generatedPhotoId) {
@@ -376,6 +410,31 @@ export default function AvatarGenerationFlow({
       if (onComplete && generatedAvatar) {
         onComplete(generatedAvatar)
       }
+    },
+    onError: (err: any) => {
+      setError(generationErrorMessage(err, 'Failed to save this avatar. It is still held in review — nothing was changed.'))
+    },
+  })
+
+  // Stage 7 rejection: closes the job as a normal outcome; the output
+  // stays private and is never primary or public.
+  const rejectMutation = useMutation({
+    mutationFn: async () => {
+      if (activeJobId) {
+        await api.post(`/avatar/jobs/${activeJobId}/reject`, {})
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['avatar-gallery'] })
+      setActiveJobId(null)
+      setJobSafetyHeld(false)
+      setGeneratedAvatar(null)
+      setGeneratedPhotoId(null)
+      setCompletionNote(null)
+      setStep('profile')
+    },
+    onError: (err: any) => {
+      setError(generationErrorMessage(err, 'Failed to reject this avatar.'))
     },
   })
 
@@ -419,6 +478,10 @@ export default function AvatarGenerationFlow({
   }
 
   const handleReject = () => {
+    if (activeJobId) {
+      rejectMutation.mutate()
+      return
+    }
     setStep('profile')
     setGeneratedAvatar(null)
   }
@@ -509,11 +572,14 @@ export default function AvatarGenerationFlow({
                     unoptimized
                     className="object-cover"
                   />
+                  <AiGeneratedBadge className="absolute left-2 top-2 z-10" />
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
                     <button type="button"
                       onClick={() => {
                         setGeneratedAvatar(photo.url || photo.thumbnail_url || null)
                         setGeneratedPhotoId(photo.id)
+                        setActiveJobId(photo.metadata?.job_id ?? null)
+                        setJobSafetyHeld(false)
                         setStep('preview')
                         setView('generate')
                       }}
@@ -1168,6 +1234,13 @@ export default function AvatarGenerationFlow({
                       {liveJob.provider_requested_label || 'the best available provider'}…
                     </p>
                   )}
+                  {liveJob.status === 'safety_pending' && (
+                    <p>Running the safety check on the result…</p>
+                  )}
+                  {liveJob.status === 'storing' && <p>Saving your avatar securely…</p>}
+                  {liveJob.status === 'safety_blocked' && (
+                    <p>{liveJob.user_message || 'This generation was blocked by the safety check.'}</p>
+                  )}
                   {liveJob.status === 'failed_retryable' && (
                     <p>
                       Hit a temporary problem — retrying automatically (attempt {liveJob.attempts}{' '}
@@ -1199,6 +1272,18 @@ export default function AvatarGenerationFlow({
                 {completionNote && (
                   <p className="mt-2 text-sm font-medium text-purple-600">{completionNote}</p>
                 )}
+                {jobSafetyHeld ? (
+                  <p className="mx-auto mt-3 max-w-md rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
+                    Under safety review — this avatar was generated from a reference photo, so it
+                    stays private and off your profile until the safety review is complete. This
+                    page will update when the review finishes.
+                  </p>
+                ) : (
+                  <p className="mx-auto mt-3 max-w-md rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
+                    This avatar is held in review: it is private and is not your profile photo
+                    until you accept it.
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-center">
@@ -1211,6 +1296,7 @@ export default function AvatarGenerationFlow({
                     unoptimized
                     className="h-64 w-64 rounded-full border-4 border-purple-200 object-cover shadow-lg"
                   />
+                  <AiGeneratedBadge className="absolute left-2 top-2" />
                   <div className="absolute -bottom-2 -right-2 rounded-full bg-purple-600 p-2 text-white">
                     <Sparkles className="h-5 w-5" />
                   </div>
@@ -1239,16 +1325,35 @@ export default function AvatarGenerationFlow({
 
                 <button type="button"
                   onClick={handleAccept}
-                  disabled={acceptMutation.isPending}
+                  disabled={acceptMutation.isPending || jobSafetyHeld}
                   className="flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 px-6 py-3 font-medium text-white transition-all hover:from-purple-700 hover:to-pink-700 disabled:opacity-50"
                 >
                   <Check className="h-5 w-5" />
-                  {acceptMutation.isPending ? 'Saving...' : 'Accept Avatar'}
+                  {acceptMutation.isPending
+                    ? 'Saving...'
+                    : jobSafetyHeld
+                      ? 'Accept Avatar (after safety review)'
+                      : 'Accept Avatar'}
                 </button>
               </div>
 
+              {activeJobId && !jobSafetyHeld && (
+                <button type="button"
+                  onClick={handleReject}
+                  disabled={rejectMutation.isPending}
+                  className="w-full text-sm font-medium text-red-600 transition-colors hover:text-red-700 disabled:opacity-50"
+                >
+                  {rejectMutation.isPending ? 'Rejecting...' : 'Reject this avatar (keeps it private)'}
+                </button>
+              )}
+
               <button type="button"
-                onClick={handleReject}
+                onClick={() => {
+                  setActiveJobId(null)
+                  setJobSafetyHeld(false)
+                  setStep('profile')
+                  setGeneratedAvatar(null)
+                }}
                 className="w-full text-sm text-muted-foreground transition-colors hover:text-foreground dark:text-muted-foreground"
               >
                 Start over with different source
@@ -1269,14 +1374,17 @@ export default function AvatarGenerationFlow({
                 Your AI-generated avatar is now active on your profile.
               </p>
               {generatedAvatar && (
-                <Image
-                  src={generatedAvatar}
-                  alt="Your avatar"
-                  width={128}
-                  height={128}
-                  unoptimized
-                  className="mx-auto h-32 w-32 rounded-full border-4 border-green-200 object-cover"
-                />
+                <div className="relative mx-auto h-32 w-32">
+                  <Image
+                    src={generatedAvatar}
+                    alt="Your avatar"
+                    width={128}
+                    height={128}
+                    unoptimized
+                    className="h-32 w-32 rounded-full border-4 border-green-200 object-cover"
+                  />
+                  <AiGeneratedBadge className="absolute left-1 top-1" />
+                </div>
               )}
             </div>
           )}

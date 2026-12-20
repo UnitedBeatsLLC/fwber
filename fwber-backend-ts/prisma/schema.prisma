@@ -2681,8 +2681,14 @@ model avatar_generation_jobs {
   sexy_boost         Boolean   @default(false)
   consent_record_id  BigInt?   @db.UnsignedBigInt
   provider_attempts  Json?
+  safety_verdict     String?   @db.VarChar(32)
+  safety_detail      Json?
   output_photo_id    BigInt?   @db.UnsignedBigInt
   output_url         String?   @db.Text
+  output_sha256      String?   @db.VarChar(64)
+  review_decision    String?   @db.VarChar(32)
+  reviewed_at        DateTime? @db.Timestamp(0)
+  token_charge_id    BigInt?   @db.UnsignedBigInt
   user_message       String?   @db.Text
   last_error         String?   @db.Text
   attempts           Int       @default(0)

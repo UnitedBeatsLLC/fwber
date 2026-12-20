@@ -1256,9 +1256,15 @@ router.get('/:matchId/photos', authenticate, async (req: any, res) => {
     if (match.user1_id !== userId && match.user2_id !== userId)
       return res.status(403).json({ error: 'Not your match' });
     const otherId = match.user1_id === userId ? match.user2_id : match.user1_id;
-    const photos = await prisma.photos.findMany({ where: { user_id: otherId }, orderBy: [{ is_primary: 'desc' as const }, { sort_order: 'asc' as const }], take: 12 });
-    const realPhotos = photos.map((p: any) => ({ id: Number(p.id), url: filePathToUrl(p.file_path), thumbnail_url: p.thumbnail_path ? filePathToUrl(p.thumbnail_path) : null, type: 'real' as const, is_primary: p.is_primary, blurred: false }));
-    res.json({ match_id: Number(matchId), current_tier: 'trusted', ai_photos: [], real_photos: { visible: realPhotos, blurred: [], locked: 0 }, unlock_requirements: { next_tier: null, requirements: [] } });
+    // Only PUBLIC photos are visible to a match at all — a held avatar
+    // generation (Stage 6/7: private until the owner approves it) must not
+    // leak through this endpoint. AI-classified photos are split out as
+    // AI: they never appear in the real-photo set, so they never count
+    // toward real-photo tier visibility (R3).
+    const photos = await prisma.photos.findMany({ where: { user_id: otherId, is_private: false }, orderBy: [{ is_primary: 'desc' as const }, { sort_order: 'asc' as const }], take: 12 });
+    const realPhotos = photos.filter((p: any) => p.photo_type !== 'ai').map((p: any) => ({ id: Number(p.id), url: filePathToUrl(p.file_path), thumbnail_url: p.thumbnail_path ? filePathToUrl(p.thumbnail_path) : null, type: 'real' as const, is_primary: p.is_primary, blurred: false }));
+    const aiPhotos = photos.filter((p: any) => p.photo_type === 'ai').map((p: any) => ({ id: Number(p.id), url: filePathToUrl(p.file_path), thumbnail_url: p.thumbnail_path ? filePathToUrl(p.thumbnail_path) : null, type: 'ai' as const, is_primary: p.is_primary, photo_type: 'ai' as const }));
+    res.json({ match_id: Number(matchId), current_tier: 'trusted', ai_photos: aiPhotos, real_photos: { visible: realPhotos, blurred: [], locked: 0 }, unlock_requirements: { next_tier: null, requirements: [] } });
   } catch (err: any) {
     console.error('[matches] photos error:', err.message);
     res.json({ match_id: Number(req.params.matchId), current_tier: 'new', ai_photos: [], real_photos: { visible: [], blurred: [], locked: 0 }, unlock_requirements: { next_tier: 'messaging', requirements: [{ description: 'Send a message', met: false }] } });

@@ -50,6 +50,22 @@ const upload = multer({
 
 const API_BASE = process.env.API_BASE_URL || '';
 
+/**
+ * Avatar-pipeline guard (Phase 1, Stages 7–8): an AI-generated photo that
+ * belongs to a generation job may become primary ONLY through the job's
+ * single-transaction promotion (POST /api/avatar/jobs/:id/approve). The
+ * generic photo endpoints must not bypass the review gate for a held
+ * generation. Legacy AI photos with no job (pre-pipeline) are unaffected.
+ */
+async function aiPhotoPromotionBlocked(photo: any, userId: bigint): Promise<boolean> {
+  if (!photo || photo.photo_type !== 'ai') return false;
+  const job = await (prisma as any).avatar_generation_jobs.findFirst({
+    where: { output_photo_id: photo.id, user_id: userId },
+  });
+  if (!job) return false;
+  return !['approved', 'avatar_set'].includes(job.status);
+}
+
 function serialize(photo: any) {
   return {
     id: String(photo.id),
@@ -271,6 +287,13 @@ router.put('/:id', authenticate, async (req: any, res: Response) => {
     if (req.body.is_primary !== undefined) {
       // If setting as primary, unset others
       if (req.body.is_primary === true || req.body.is_primary === 'true' || req.body.is_primary === 1) {
+        if (await aiPhotoPromotionBlocked(photo, userId)) {
+          res.status(409).json({
+            success: false,
+            message: 'This AI avatar is still in review. Approve it from the AI Avatar Studio to make it your profile photo.',
+          });
+          return;
+        }
         await prisma.photos.updateMany({
           where: { user_id: userId, is_primary: true },
           data: { is_primary: false },
@@ -376,6 +399,14 @@ router.post('/:id/set-primary', authenticate, async (req: any, res: Response) =>
     const photo = await prisma.photos.findFirst({ where: { id: photoId, user_id: userId } });
     if (!photo) {
       res.status(404).json({ success: false, message: 'Photo not found' });
+      return;
+    }
+
+    if (await aiPhotoPromotionBlocked(photo, userId)) {
+      res.status(409).json({
+        success: false,
+        message: 'This AI avatar is still in review. Approve it from the AI Avatar Studio to make it your profile photo.',
+      });
       return;
     }
 

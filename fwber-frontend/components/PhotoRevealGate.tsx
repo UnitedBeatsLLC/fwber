@@ -5,6 +5,7 @@ import { RelationshipTier, getVisiblePhotoCount } from '@/lib/relationshipTiers'
 import { Lock, Unlock, MessageCircle, Heart, X } from 'lucide-react'
 import Image from 'next/image'
 import FaceReveal from './FaceReveal'
+import AiGeneratedBadge from './AiGeneratedBadge'
 
 interface Photo {
   id: string
@@ -133,9 +134,7 @@ export default function PhotoRevealGate({
               className="object-cover"
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
-            <div className="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
-              AI
-            </div>
+            <AiGeneratedBadge className="absolute top-2 right-2" />
           </div>
         ))}
 

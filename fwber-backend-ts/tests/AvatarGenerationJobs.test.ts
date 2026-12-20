@@ -2,12 +2,38 @@ import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import crypto from 'crypto';
+import sharp from 'sharp';
 
 (BigInt.prototype as any).toJSON = function () {
   return Number(this);
 };
 
 process.env.JWT_SECRET = '<redacted>';
+// Phase 1 mirrors outputs into app storage: point the upload tree at a
+// throwaway temp dir so the suite never writes into the repo.
+process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fwber-avatar-test-'));
+const UPLOAD_DIR = process.env.UPLOAD_DIR;
+
+// A real 2×2 PNG for the fetch stub that stands in for provider downloads
+// (generated with sharp itself — a hand-copied base64 fixture proved to be
+// a corrupt PNG that libpng rejects on re-encode).
+const PNG_1X1 = await sharp({
+  create: { width: 2, height: 2, channels: 3, background: { r: 12, g: 34, b: 56 } },
+})
+  .png()
+  .toBuffer();
+function fetchOkWith(buffer: Buffer) {
+  return jest.fn(async () => ({
+    ok: true,
+    status: 200,
+    arrayBuffer: async () =>
+      buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
+  }));
+}
 const SECRET = process.env.JWT_SECRET;
 
 // ─── In-memory Prisma ───────────────────────────────────────────────────────
@@ -104,12 +130,32 @@ const stores: Record<string, any[]> = {
   failed_jobs: [],
   notifications: [],
   autonomous_actions: [],
+  moderation_actions: [],
+  matches: [],
+  messages: [],
 };
 
 const mockPrisma: any = Object.fromEntries(
   Object.entries(stores).map(([name, store]) => [name, makeDelegate(store)]),
 );
-mockPrisma.$transaction = jest.fn(async (cb: any) => cb(mockPrisma));
+// Transactional semantics for the harness: snapshot every store and roll
+// back on a throw, so the Stage 8 promotion test can prove atomicity
+// (a mid-transaction failure leaves no partial writes) instead of merely
+// asserting the happy path.
+mockPrisma.$transaction = jest.fn(async (cb: any) => {
+  const snapshot = Object.fromEntries(
+    Object.entries(stores).map(([name, rows]) => [name, rows.map((r) => ({ ...r }))]),
+  );
+  try {
+    return await cb(mockPrisma);
+  } catch (err) {
+    for (const [name, rows] of Object.entries(stores)) {
+      rows.length = 0;
+      rows.push(...(snapshot[name] as any[]));
+    }
+    throw err;
+  }
+});
 
 // The users delegate must honor `include: { user_profiles: true }` — both
 // `authenticate` and the DOB gate read the profile through it.
@@ -168,13 +214,17 @@ jest.unstable_mockModule('openai', () => ({
   },
 }));
 
-const mockLocalStudio = jest.fn(async (userId: bigint, style: string) => ({
-  avatar_url: `/uploads/avatars/avatar-${userId}.svg`,
-  photo_id: 777,
-  provider: 'fwber-studio' as const,
+// Phase 1: the local studio synthesizes bytes only — the pipeline's
+// safety pass + Stage 6 mirror own storage and the photo row.
+const LOCAL_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#123456"/></svg>';
+const mockLocalSynthesize = jest.fn(async (_userId: bigint, style: string) => ({
+  svg: LOCAL_SVG,
+  style,
 }));
 jest.unstable_mockModule('../src/lib/avatar-studio.js', () => ({
-  synthesizeAndStoreLocalAvatar: mockLocalStudio,
+  synthesizeLocalAvatar: mockLocalSynthesize,
+  synthesizeAndStoreLocalAvatar: jest.fn(),
   buildStylizedAvatarSvg: jest.fn(() => '<svg/>'),
 }));
 
@@ -226,12 +276,14 @@ beforeEach(() => {
   for (const store of Object.values(stores)) store.length = 0;
   jest.clearAllMocks();
   clearProviderEnv();
-  // Default local-studio behavior: succeeds and stores its own photo.
-  mockLocalStudio.mockImplementation(async (userId: bigint) => ({
-    avatar_url: `/uploads/avatars/avatar-${userId}.svg`,
-    photo_id: 777,
-    provider: 'fwber-studio' as const,
+  // Default local-studio behavior: synthesizes its SVG successfully.
+  mockLocalSynthesize.mockImplementation(async (_userId: bigint, style: string) => ({
+    svg: LOCAL_SVG,
+    style,
   }));
+  // Default provider-download behavior: a valid 1×1 PNG over the stubbed
+  // fetch (Stage 6 mirrors it into the temp upload tree).
+  (globalThis as any).fetch = fetchOkWith(PNG_1X1);
 });
 
 // ─── Consent gating (Stage 2) ───────────────────────────────────────────────
@@ -381,11 +433,21 @@ describe('processing', () => {
     await service.processClaimedJob(claimed, 'w1');
 
     const row = jobRow(job.id);
-    expect(row.status).toBe('completed');
+    // Phase 1: completion lands in the HELD review state — mirrored,
+    // private, classified 'ai', never primary, never a provider URL.
+    expect(row.status).toBe('awaiting_review');
     expect(row.provider_actual).toBe('fal');
-    expect(row.output_url).toBe('https://cdn.example/avatar.webp');
+    expect(row.output_url).toMatch(/^\/uploads\/avatars\/avatar-/);
+    expect(row.output_url).not.toContain('cdn.example');
     expect(row.output_photo_id).not.toBeNull();
-    expect(stores.photos.find((p) => p.id === row.output_photo_id)?.metadata?.source).toBe('ai');
+    const heldPhoto = stores.photos.find((p) => p.id === row.output_photo_id);
+    expect(heldPhoto?.metadata?.source).toBe('ai');
+    expect(heldPhoto?.photo_type).toBe('ai');
+    expect(heldPhoto?.is_primary).toBe(false);
+    expect(heldPhoto?.is_private).toBe(true);
+    expect(heldPhoto?.file_path).not.toContain('cdn.example');
+    const profile = stores.user_profiles.find((p) => p.user_id === 501n);
+    expect(profile?.avatar_url ?? null).toBeNull();
     // The provider received the built prompt (honored routing, real call).
     expect(mockFalSubscribe).toHaveBeenCalledWith(
       'fal-ai/flux-pro',
@@ -395,7 +457,11 @@ describe('processing', () => {
     expect(mockPushToUser).toHaveBeenCalledWith(
       501,
       'avatar_generated',
-      expect.objectContaining({ type: 'avatar_generated', url: 'https://cdn.example/avatar.webp' }),
+      expect.objectContaining({
+        type: 'avatar_generated',
+        status: 'awaiting_review',
+        url: expect.stringMatching(/^\/uploads\/avatars\/avatar-/),
+      }),
     );
     expect(stores.notifications).toHaveLength(1);
     expect(stores.notifications[0].title).toBe('Your AI avatar is ready');
@@ -416,7 +482,7 @@ describe('processing', () => {
     });
     const claimed = await service.claimNextJob('w1');
     await service.processClaimedJob(claimed, 'w1');
-    expect(jobRow(job.id).status).toBe('completed');
+    expect(jobRow(job.id).status).toBe('awaiting_review');
     expect(stores.notifications).toHaveLength(1);
     // The real read_at column defaults to NULL (unread); the in-memory
     // delegate leaves it undefined, which its where-matcher treats as
@@ -461,7 +527,7 @@ describe('processing', () => {
     await service.processClaimedJob(claimed, 'w1');
 
     const row = jobRow(job.id);
-    expect(row.status).toBe('completed');
+    expect(row.status).toBe('awaiting_review');
     expect(row.provider_actual).toBe('local_studio');
     expect(row.user_message).toContain('instead of');
     expect(row.provider_attempts).toHaveLength(2);
@@ -483,11 +549,14 @@ describe('processing', () => {
     await service.processClaimedJob(claimed, 'w1');
 
     const row = jobRow(job.id);
-    expect(row.status).toBe('failed_terminal');
+    // Phase 1: a provider policy refusal is a safety BLOCK verdict —
+    // terminal, visible, recorded on the job's safety fields.
+    expect(row.status).toBe('safety_blocked');
+    expect(row.safety_verdict).toBe('blocked');
     expect(row.user_message).toContain('content policy');
     expect(stores.security_events.some((e) => e.event === 'avatar.provider.policy_refusal')).toBe(true);
     // The local fallback must NOT run after a policy refusal.
-    expect(mockLocalStudio).not.toHaveBeenCalled();
+    expect(mockLocalSynthesize).not.toHaveBeenCalled();
     expect(row.provider_attempts).toHaveLength(1);
   });
 
@@ -505,7 +574,7 @@ describe('processing', () => {
     const claimed = await service.claimNextJob('w1');
     await service.processClaimedJob(claimed, 'w1');
 
-    expect(jobRow(job.id).status).toBe('completed');
+    expect(jobRow(job.id).status).toBe('awaiting_review');
     expect(mockReplicateRun).toHaveBeenCalledTimes(1);
     const [model, opts] = mockReplicateRun.mock.calls[0] as any[];
     expect(model).toBe('some/lora-model');
@@ -527,7 +596,7 @@ describe('processing', () => {
     await service.processClaimedJob(claimed, 'w1');
 
     const row = jobRow(job.id);
-    expect(row.status).toBe('completed');
+    expect(row.status).toBe('awaiting_review');
     const [, opts] = mockReplicateRun.mock.calls[0] as any[];
     expect(opts.input.lora_scale).toBeUndefined();
     expect(row.user_message).toContain('LoRA scale is not supported');
@@ -541,7 +610,7 @@ describe('retry and dead-letter', () => {
     seedUser('1990-06-15');
     process.env.FAL_KEY = 'test-fal-key';
     mockFalSubscribe.mockRejectedValue(Object.assign(new Error('Service Unavailable'), { status: 503 }));
-    mockLocalStudio.mockRejectedValue(new Error('disk full'));
+    mockLocalSynthesize.mockRejectedValue(new Error('disk full'));
     const { job } = await service.createJob(501n, {
       mode: 'traits',
       provider: 'fal',
@@ -601,7 +670,7 @@ describe('retry and dead-letter', () => {
     const reclaimed = await service.claimNextJob('w2');
     expect(reclaimed.id).toBe(job.id);
     await service.processClaimedJob(reclaimed, 'w2');
-    expect(jobRow(job.id).status).toBe('completed');
+    expect(jobRow(job.id).status).toBe('awaiting_review');
   });
 
   it('kill-the-worker at the attempt budget dead-letters instead of re-queueing forever', async () => {
@@ -693,5 +762,298 @@ describe('routes behind the DOB gate', () => {
     expect(res.status).toBe(202);
     expect(res.body.job.status).toBe('consent_pending');
     expect(stores.avatar_generation_jobs).toHaveLength(1);
+  });
+});
+
+// ─── Phase 1: safety, storage integrity, classification, review gate ────────
+
+/** Drive one traits-mode local-studio job to its held state. */
+async function completeLocalJob() {
+  const { job } = await service.createJob(501n, {
+    mode: 'traits',
+    provider: 'local_studio',
+    consent: TRAITS_CONSENT,
+  });
+  const claimed = await service.claimNextJob('w1');
+  await service.processClaimedJob(claimed, 'w1');
+  return jobRow(job.id);
+}
+
+describe('Phase 1 — held output and the review gate (Stages 7+8)', () => {
+  it('a completed generation is held: private, non-primary, classified ai, profile untouched', async () => {
+    seedUser('1990-06-15');
+    const job = await completeLocalJob();
+    expect(job.status).toBe('awaiting_review');
+    expect(job.safety_verdict).toBe('passed');
+    expect(job.output_sha256).toMatch(/^[a-f0-9]{64}$/);
+    const photo = stores.photos.find((p) => p.id === job.output_photo_id);
+    expect(photo.photo_type).toBe('ai');
+    expect(photo.is_private).toBe(true);
+    expect(photo.is_primary).toBe(false);
+    expect(photo.metadata).toMatchObject({ source: 'ai', ai_generated: true });
+    const profile = stores.user_profiles.find((p) => p.user_id === 501n);
+    expect(profile.avatar_status).toBe('awaiting_review');
+    expect(profile.avatar_url ?? null).toBeNull();
+  });
+
+  it('approval promotes atomically: one transaction sets photo, profile, and job', async () => {
+    seedUser('1990-06-15');
+    const job = await completeLocalJob();
+    // A pre-existing real primary that the promotion must demote.
+    stores.photos.push({
+      id: 42n,
+      user_id: 501n,
+      file_path: 'uploads/old.jpg',
+      file_url: '/uploads/old.jpg',
+      filename: 'old.jpg',
+      file_size: 10,
+      mime_type: 'image/jpeg',
+      is_primary: true,
+      is_private: false,
+      photo_type: 'real',
+      metadata: {},
+    });
+    const reviewed = await service.reviewJob(501n, job.id, 'approved');
+    expect(reviewed.status).toBe('avatar_set');
+    expect(reviewed.review_decision).toBe('approved');
+    const photo = stores.photos.find((p) => p.id === job.output_photo_id);
+    expect(photo.is_primary).toBe(true);
+    expect(photo.is_private).toBe(false);
+    expect(stores.photos.find((p) => p.id === 42n).is_primary).toBe(false);
+    const profile = stores.user_profiles.find((p) => p.user_id === 501n);
+    expect(profile.avatar_url).toBe(job.output_url);
+    expect(profile.avatar_status).toBe('completed');
+  });
+
+  it('a failure mid-promotion rolls the whole transaction back (no half-promote)', async () => {
+    seedUser('1990-06-15');
+    const job = await completeLocalJob();
+    stores.photos.push({
+      id: 42n,
+      user_id: 501n,
+      file_path: 'uploads/old.jpg',
+      file_url: '/uploads/old.jpg',
+      filename: 'old.jpg',
+      file_size: 10,
+      mime_type: 'image/jpeg',
+      is_primary: true,
+      is_private: false,
+      photo_type: 'real',
+      metadata: {},
+    });
+    // The profile write (a late step of the promotion) blows up.
+    mockPrisma.user_profiles.updateMany.mockRejectedValueOnce(new Error('db died mid-promotion'));
+    await expect(service.reviewJob(501n, job.id, 'approved')).rejects.toThrow('db died mid-promotion');
+    // Nothing moved: job still held, generated photo still private and
+    // non-primary, old primary still primary, profile avatar untouched.
+    expect(jobRow(job.id).status).toBe('awaiting_review');
+    const photo = stores.photos.find((p) => p.id === job.output_photo_id);
+    expect(photo.is_primary).toBe(false);
+    expect(photo.is_private).toBe(true);
+    expect(stores.photos.find((p) => p.id === 42n).is_primary).toBe(true);
+    const profile = stores.user_profiles.find((p) => p.user_id === 501n);
+    expect(profile.avatar_url ?? null).toBeNull();
+  });
+
+  it('rejection closes the job and the output is never public or primary', async () => {
+    seedUser('1990-06-15');
+    const job = await completeLocalJob();
+    const reviewed = await service.reviewJob(501n, job.id, 'rejected');
+    expect(reviewed.status).toBe('rejected_by_user');
+    expect(reviewed.review_decision).toBe('rejected');
+    const photo = stores.photos.find((p) => p.id === job.output_photo_id);
+    expect(photo.is_primary).toBe(false);
+    expect(photo.is_private).toBe(true);
+    const profile = stores.user_profiles.find((p) => p.user_id === 501n);
+    expect(profile.avatar_url ?? null).toBeNull();
+  });
+
+  it('approve is exposed as a route and acts on the job; a second approval is a 409', async () => {
+    const user = seedUser('1990-06-15');
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      provider: 'local_studio',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+    const app = express();
+    app.use(express.json());
+    app.use('/api', requireDateOfBirth);
+    app.use('/api/avatar', avatarRouter);
+    const ownerToken = jwt.sign(
+      { id: Number(user.id), email: user.email, role: user.role },
+      SECRET,
+      { expiresIn: '1h' },
+    );
+    const approve = await request(app)
+      .post(`/api/avatar/jobs/${job.id}/approve`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(approve.status).toBe(200);
+    expect(approve.body.job.status).toBe('avatar_set');
+    const again = await request(app)
+      .post(`/api/avatar/jobs/${job.id}/approve`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(again.status).toBe(409);
+  });
+});
+
+describe('Phase 1 — Stage 5 safety (prompt screen, provider checkers, R5 hold)', () => {
+  it('a minor-referencing prompt is blocked before any provider is called', async () => {
+    seedUser('1990-06-15');
+    process.env.FAL_KEY = 'test-fal-key';
+    const wingman = (await import('../src/lib/wingman-ai.js')) as any;
+    wingman.generateAvatarPrompt.mockResolvedValueOnce('A portrait of a 12 year old child smiling.');
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      provider: 'fal',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+    const row = jobRow(job.id);
+    expect(row.status).toBe('safety_blocked');
+    expect(row.safety_verdict).toBe('blocked');
+    expect(row.safety_detail.reason_codes).toContain('minor_reference_child');
+    expect(mockFalSubscribe).not.toHaveBeenCalled();
+    expect(stores.photos).toHaveLength(0);
+    expect(stores.security_events.some((e) => e.event === 'avatar.safety.blocked')).toBe(true);
+  });
+
+  it('a provider-flagged output is blocked before storage — nothing mirrored, nothing public', async () => {
+    seedUser('1990-06-15');
+    process.env.FAL_KEY = 'test-fal-key';
+    mockFalSubscribe.mockResolvedValue({
+      images: [{ url: 'https://cdn.example/flagged.jpg', width: 1, height: 1 }],
+      request_id: 'fal-req-flagged',
+      has_nsfw_concepts: [true],
+    });
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      provider: 'fal',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+    const row = jobRow(job.id);
+    expect(row.status).toBe('safety_blocked');
+    expect(row.safety_detail.reason_codes).toContain('provider_safety_checker_flagged');
+    expect(row.safety_detail.provider_safety_signals.has_nsfw_concepts).toEqual([true]);
+    expect(row.output_url ?? null).toBeNull();
+    expect(stores.photos).toHaveLength(0);
+  });
+
+  it('reference-input (photo mode) jobs are held for human review; owner approval is refused until a moderator passes them (R5)', async () => {
+    seedUser('1990-06-15');
+    stores.photos.push({
+      id: 900n,
+      user_id: 501n,
+      file_path: 'uploads/ref.jpg',
+      filename: 'ref.jpg',
+    });
+    const { job } = await service.createJob(501n, {
+      mode: 'photo',
+      referencePhotoId: 900,
+      provider: 'local_studio',
+      consent: PHOTO_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+    const held = jobRow(job.id);
+    expect(held.status).toBe('safety_review');
+    expect(held.safety_detail.requires_human_review).toBe(true);
+    const heldPhoto = stores.photos.find((p) => p.id === held.output_photo_id);
+    expect(heldPhoto.is_private).toBe(true);
+    expect(heldPhoto.is_primary).toBe(false);
+
+    // The owner cannot approve around the safety hold…
+    await expect(service.reviewJob(501n, job.id, 'approved')).rejects.toMatchObject({ status: 409 });
+    // …and cannot decide the safety review either (not a moderator).
+    await expect(service.decideSafetyReview(501n, job.id, 'passed')).rejects.toMatchObject({ status: 403 });
+    // A moderator passes it: the job drops to the normal review gate…
+    stores.users.push({ id: 700n, email: 'mod@example.com', role: 'moderator', token_valid_after: null });
+    const passed = await service.decideSafetyReview(700n, job.id, 'passed');
+    expect(passed.status).toBe('awaiting_review');
+    expect(passed.safety_verdict).toBe('passed');
+    expect(stores.moderation_actions).toHaveLength(1);
+    // …and only then can the owner approve it.
+    const approved = await service.reviewJob(501n, job.id, 'approved');
+    expect(approved.status).toBe('avatar_set');
+  });
+});
+
+describe('Phase 1 — Stage 6 mirror: local storage, EXIF stripped, honest metadata', () => {
+  it('a cloud output is downloaded, EXIF-stripped, hashed, and served from app storage', async () => {
+    seedUser('1990-06-15');
+    process.env.FAL_KEY = 'test-fal-key';
+    // The provider serves a JPEG carrying EXIF metadata.
+    const exifJpeg = await sharp(PNG_1X1)
+      .withExif({ IFD0: { Copyright: 'Phase1TestMarker' } })
+      .jpeg()
+      .toBuffer();
+    expect((await sharp(exifJpeg).metadata()).exif).toBeDefined();
+    (globalThis as any).fetch = fetchOkWith(exifJpeg);
+    mockFalSubscribe.mockResolvedValue({
+      images: [{ url: 'https://cdn.example/exif.jpg', width: 999, height: 999 }],
+      request_id: 'fal-req-exif',
+    });
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      provider: 'fal',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+
+    const row = jobRow(job.id);
+    expect(row.status).toBe('awaiting_review');
+    const photo = stores.photos.find((p) => p.id === row.output_photo_id);
+    // Location is app storage, never the provider URL.
+    expect(photo.file_path).toMatch(/^avatars\//);
+    expect(photo.file_path).not.toContain('cdn.example');
+    // The job's public output URL is the app's own uploads path (the photo
+    // row stores file_path; URLs are derived from it at read time).
+    expect(row.output_url).toMatch(/^\/uploads\/avatars\//);
+    // The stored file exists, matches the recorded hash, has no EXIF, and
+    // carries REAL dimensions (2×2 — not the provider's claimed 999×999).
+    const storedBytes = fs.readFileSync(path.join(UPLOAD_DIR, photo.file_path));
+    expect(crypto.createHash('sha256').update(storedBytes).digest('hex')).toBe(row.output_sha256);
+    expect(photo.file_size).toBe(storedBytes.length);
+    expect(photo.width).toBe(2);
+    expect(photo.height).toBe(2);
+    expect((await sharp(storedBytes).metadata()).exif).toBeUndefined();
+    // Thumbnail generated alongside, in the upload pipeline's thumbnails tree.
+    const thumbName = `thumb_${path.basename(photo.file_path).replace(/\.[^.]+$/, '')}.jpg`;
+    expect(fs.existsSync(path.join(UPLOAD_DIR, 'thumbnails', thumbName))).toBe(true);
+  });
+});
+
+describe('Phase 1 — matches split: AI photos never count as real photos', () => {
+  it('GET /matches/:id/photos keeps AI out of real_photos and held photos out entirely', async () => {
+    seedUser('1990-06-15', 501);
+    seedUser('1992-03-04', 502);
+    stores.matches.push({ id: 1n, user1_id: 501n, user2_id: 502n, status: 'active' });
+    const base = { user_id: 502n, mime_type: 'image/jpeg', file_size: 10, metadata: {} };
+    stores.photos.push(
+      { ...base, id: 11n, file_path: 'uploads/real.jpg', filename: 'real.jpg', is_primary: true, is_private: false, photo_type: 'real' },
+      { ...base, id: 12n, file_path: 'avatars/ai.jpg', filename: 'ai.jpg', is_primary: false, is_private: false, photo_type: 'ai' },
+      { ...base, id: 13n, file_path: 'avatars/held.jpg', filename: 'held.jpg', is_primary: false, is_private: true, photo_type: 'ai' },
+    );
+    const matchesRouter = (await import('../src/routes/matches.js')).default;
+    const app = express();
+    app.use(express.json());
+    app.use('/api/matches', matchesRouter);
+    const token = jwt.sign({ id: 501, email: 'user501@example.com', role: 'user' }, SECRET, {
+      expiresIn: '1h',
+    });
+    const res = await request(app)
+      .get('/api/matches/1/photos')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.real_photos.visible.map((p: any) => p.id)).toEqual([11]);
+    expect(res.body.ai_photos.map((p: any) => p.id)).toEqual([12]);
+    expect(res.body.ai_photos[0].type).toBe('ai');
+    const allIds = [...res.body.real_photos.visible, ...res.body.ai_photos].map((p: any) => p.id);
+    expect(allIds).not.toContain(13);
   });
 });
