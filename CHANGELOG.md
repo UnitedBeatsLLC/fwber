@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.153] - 2026-12-21
+
+### Changed
+- **Account deletion is exempt from the DOB gate (Robert's ruling, Dec 20, 2026)** - a member can always delete their account, whatever their DOB-gate state. Backend: `POST /api/profile/delete` and `POST /api/users/delete` are on the dob-gate exempt list; the route's own authentication and mandatory password confirmation still apply in full. Frontend: `/settings/account` is allowed through the DobGate guard and the mirrored API-client prefix list, and the /dob-required page carries a plainly visible "Delete my account" link, so the exit is reachable from the page gated members actually land on. Everything else stays gated exactly as before.
+
 ## [2.3.152] - 2026-12-20
 
 ### Fixed

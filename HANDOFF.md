@@ -1,3 +1,9 @@
+## Session 2026-12-21 (FWBer main) - v2.3.153: account deletion exempt from the DOB gate
+
+**What shipped**
+- **Robert's Dec 20, 2026 ruling, complete at both layers (backend c2d2a05e + frontend 2fed0a5d, cherry-picked onto the v2.3.152 release line)** - a member can always delete their account, whatever their DOB-gate state. Backend: `POST /api/profile/delete` and `POST /api/users/delete` added to the dob-gate exempt list (the profile router is mounted under both prefixes); the route's own authentication + mandatory password confirmation apply in full. Frontend: `/settings/account` allowed through the DobGate guard AND the mirrored API-client prefix list (both lists moved together — without the mirror, the account page's bootstrap calls would have force-redirected a gated member off the delete page mid-flow), plus a plainly visible "Delete my account" link on /dob-required. Scope pinned by tests: the rest of /settings and all other app surfaces stay gated.
+- **Release composition** - cut from the v2.3.152 release tag (5c88e881) + the two exemption commits + this bump, pushed as tag `release-v2.3.153`, under Robert's standing directive (Dec 21 01:19 EST: push + deploy to prod automatically when tests pass). Deliberately NOT in this release: the Phase 1 stack, the main-drift range, the cross-links footer (all still staged). No schema/SQL/env changes in this window.
+
 ## Session 2026-12-20 (FWBer main) - v2.3.152: Phase 0 live-pass surface fixes
 
 **What shipped**

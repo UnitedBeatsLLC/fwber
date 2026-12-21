@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.152 "One UI: parity mode removed, all features shown; gated session survives reload"
+## Current Version: 2.3.153 "One UI: parity mode removed, all features shown; gated session survives reload"
 
 **Last Updated:** 2026-12-10
 
