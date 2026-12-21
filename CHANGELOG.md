@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.154] - 2026-12-21
+
+### Fixed
+- **A DOB-gated member can now actually reach the account-deletion form** - v2.3.153 exempted account deletion from the DOB gate at the API and let the gate page link to /settings/account, but a third guard was still intercepting the page: the account page rendered inside ProtectedRoute with its onboarding branch active, and for a member whose onboarding was also incomplete the onboarding redirect won, so the delete form never rendered. The account page now renders with `requireOnboarding={false}` (the branch predicate is extracted to `lib/protected-route.ts`, pinned by tests): gated members reach the form, enter their password, and delete — the exit Robert's Dec 20, 2026 ruling promised. No other route's guard behavior changes.
+
 ## [2.3.153] - 2026-12-21
 
 ### Changed

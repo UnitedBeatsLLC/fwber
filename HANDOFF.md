@@ -1,3 +1,9 @@
+## Session 2026-12-21 (FWBer main) - v2.3.154: gated members can actually reach the delete form (producer fix)
+
+**What shipped**
+- **One fix (main commit 06b38670, cherry-picked onto the v2.3.153 release line)** - the v2.3.153 live pass found the deletion exemption complete at the API layer but unreachable in the UI for a fully-gated member: the account page renders inside ProtectedRoute, whose onboarding branch redirected a member with incomplete onboarding to /onboarding before the page could render — a third guard behind the two v2.3.153 already handled. The account page now renders with `requireOnboarding={false}`; the branch predicate is extracted to `lib/protected-route.ts` with 7 pins (frontend lib 36/36 on the release tree). Backend untouched; full backend suite re-proven at 84 suites / 733 tests, tsc + next build clean.
+- **Release composition** - cut from the v2.3.153 release tag (5a1afed8) + the single fix commit + this bump, pushed as tag `release-v2.3.154`, under Robert's standing directive (Dec 21: push + deploy to prod automatically when tests pass). No schema/SQL/env changes; backend code unchanged, frontend-only deploy on the box.
+
 ## Session 2026-12-21 (FWBer main) - v2.3.153: account deletion exempt from the DOB gate
 
 **What shipped**
