@@ -96,7 +96,14 @@ export default function AccountSettingsPage() {
   };
 
   return (
-    <ProtectedRoute>
+    // requireOnboarding={false}: account management is not app usage.
+    // A DOB-less member who has not completed onboarding must still be
+    // able to reach this page — it holds the delete form, and Robert's
+    // deletion exemption (Dec 20, 2026: "a member can always delete
+    // their account") is void if the onboarding push bounces them to
+    // /onboarding, where the DOB gate returns them to /dob-required
+    // (the v2.3.153 live-pass failure; see lib/protected-route.ts).
+    <ProtectedRoute requireOnboarding={false}>
       <div className="min-h-screen bg-muted dark:bg-background">
         <header className="bg-card dark:bg-background shadow-sm sticky top-0 z-10">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
