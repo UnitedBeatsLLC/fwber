@@ -2,6 +2,7 @@ import request from 'supertest';
 import { jest, describe, it, expect, beforeEach, afterAll } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 
 // ============================================================================
 // Ages rulings — Robert, Dec 18, 2026 ("1c 2c 3a" + venue exclusion (a)):
@@ -116,6 +117,12 @@ const usersMock = {
 		if (!user) throw new Error('Record to update not found');
 		return { ...applyUpdate(user, args.data) };
 	}),
+	delete: jest.fn(async (args: any) => {
+		const user = store.users.get(BigInt(args.where.id));
+		if (!user) throw new Error('Record to delete not found');
+		store.users.delete(user.id);
+		return { ...user };
+	}),
 	count: jest.fn(async () => 0),
 };
 
@@ -151,6 +158,11 @@ const profilesMock = {
 		const p = [...store.profiles.values()].find((x) => x.id === BigInt(args.where.id));
 		if (!p) throw new Error('Record to update not found');
 		return { ...applyUpdate(p, args.data) };
+	}),
+	deleteMany: jest.fn(async (args: any) => {
+		const uid = args?.where?.user_id !== undefined ? BigInt(args.where.user_id) : null;
+		if (uid !== null && store.profiles.delete(uid)) return { count: 1 };
+		return { count: 0 };
 	}),
 };
 
@@ -272,6 +284,14 @@ function seedUser(dob: string | null): any {
 
 function tokenFor(user: any): string {
 	return jwt.sign({ id: Number(user.id), email: user.email, role: user.role }, SECRET, { expiresIn: '1h' });
+}
+
+const DELETE_PASSWORD = 'correct-horse-battery';
+
+function seedDeletableUser(dob: string | null): any {
+	const user = seedUser(dob);
+	user.password = bcrypt.hashSync(DELETE_PASSWORD, 10);
+	return user;
 }
 
 const ADULT_DOB = '1990-06-15';
@@ -521,6 +541,106 @@ describe('Ruling 3a — wallet auto-provisioning lands in the gate', () => {
 			.get('/api/profile')
 			.set('Authorization', `Bearer ${token}`);
 		expect(open.body?.error).not.toBe('dob_required');
+	});
+});
+
+// ─── Deletion exemption — Robert, Dec 20, 2026 ──────────────────────────────
+//
+// "Exempt account deletion from the DOB gate — a member can always delete
+// their account." A DOB-less (gated) account — including one whose only
+// DOB submission was refused as under-18 — can still leave. The carve-out
+// is from the gate ONLY: the route's own authentication and password
+// confirmation apply in full, and every other route stays gated.
+
+describe('Deletion exemption — a member can always delete their account (Dec 20, 2026)', () => {
+	it('a gated token reaches the deletion route — the route, not the gate, answers (422 without a password)', async () => {
+		const user = seedDeletableUser(null);
+		const res = await request(app)
+			.post('/api/profile/delete')
+			.set('Authorization', `Bearer ${tokenFor(user)}`)
+			.send({});
+		expect(res.status).toBe(422);
+		expect(res.body?.error).not.toBe('dob_required');
+		expect(JSON.stringify(res.body)).toMatch(/Password is required/);
+		expect(store.users.has(user.id)).toBe(true);
+	});
+
+	it('the route\u2019s own password check still governs: a wrong password deletes nothing', async () => {
+		const user = seedDeletableUser(null);
+		const res = await request(app)
+			.post('/api/profile/delete')
+			.set('Authorization', `Bearer ${tokenFor(user)}`)
+			.send({ password: 'not-the-password' });
+		expect(res.status).toBe(422);
+		expect(JSON.stringify(res.body)).toMatch(/Incorrect password/);
+		expect(store.users.has(user.id)).toBe(true);
+	});
+
+	it('a gated member deletes end-to-end with the correct password; the account is gone', async () => {
+		const user = seedDeletableUser(null);
+		const token = tokenFor(user);
+		const res = await request(app)
+			.post('/api/profile/delete')
+			.set('Authorization', `Bearer ${token}`)
+			.send({ password: DELETE_PASSWORD });
+		expect(res.status).toBe(200);
+		expect(JSON.stringify(res.body)).toMatch(/Account deleted successfully/);
+		expect(store.users.has(user.id)).toBe(false);
+		expect(store.profiles.has(user.id)).toBe(false);
+
+		// The dead account's token no longer resolves to a user anywhere:
+		// the gate passes it through (no user row) and route auth answers.
+		const after = await request(app)
+			.get('/api/profile')
+			.set('Authorization', `Bearer ${token}`);
+		expect(after.body?.error).not.toBe('dob_required');
+	});
+
+	it('an account refused at the gate as under-18 can also delete', async () => {
+		const user = seedDeletableUser(null);
+		const token = tokenFor(user);
+		const refused = await request(app)
+			.post('/api/profile/date-of-birth')
+			.set('Authorization', `Bearer ${token}`)
+			.send({ date_of_birth: UNDERAGE_DOB });
+		expect(refused.status).toBe(400);
+		expect(store.profiles.get(user.id).date_of_birth).toBeNull();
+
+		const res = await request(app)
+			.post('/api/profile/delete')
+			.set('Authorization', `Bearer ${token}`)
+			.send({ password: DELETE_PASSWORD });
+		expect(res.status).toBe(200);
+		expect(store.users.has(user.id)).toBe(false);
+	});
+
+	it('the /api/users spelling of the deletion route is exempt too', async () => {
+		const user = seedDeletableUser(null);
+		const res = await request(app)
+			.post('/api/users/delete')
+			.set('Authorization', `Bearer ${tokenFor(user)}`)
+			.send({ password: DELETE_PASSWORD });
+		expect(res.status).toBe(200);
+		expect(store.users.has(user.id)).toBe(false);
+	});
+
+	it('the gate is otherwise intact: the same gated token still gets 403 dob_required on a non-exempt route', async () => {
+		const user = seedDeletableUser(null);
+		const res = await request(app)
+			.get('/api/profile')
+			.set('Authorization', `Bearer ${tokenFor(user)}`);
+		expect(res.status).toBe(403);
+		expect(res.body.error).toBe('dob_required');
+	});
+
+	it('a DOB-holding member deletes exactly as before (no behavior change)', async () => {
+		const user = seedDeletableUser(ADULT_DOB);
+		const res = await request(app)
+			.post('/api/profile/delete')
+			.set('Authorization', `Bearer ${tokenFor(user)}`)
+			.send({ password: DELETE_PASSWORD });
+		expect(res.status).toBe(200);
+		expect(store.users.has(user.id)).toBe(false);
 	});
 });
 
