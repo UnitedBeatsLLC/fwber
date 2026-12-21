@@ -30,6 +30,12 @@ import { getProfileDob } from "../lib/dob.js";
 //   /onboarding/status       the frontend DobGate reads has_dob from here
 //   /profile/date-of-birth   the set-once DOB submission (this router is
 //   /users/date-of-birth     mounted under both prefixes — same endpoint)
+//   /profile/delete          account deletion — EXEMPT by Robert's ruling
+//   /users/delete            (Dec 20, 2026): "a member can always delete
+//                            their account." The exit must stay reachable
+//                            even for an account that never provided a
+//                            DOB; the route's own authentication +
+//                            password confirmation still apply in full.
 //   /config, /health, /public  anonymous/bootstrap surfaces
 // EVERYTHING else authenticated is gated, including /onboarding/complete
 // and profile POST/PUT: the dedicated endpoint above is the single
@@ -44,6 +50,8 @@ const EXEMPT_EXACT = new Set([
 	"/onboarding/status",
 	"/profile/date-of-birth",
 	"/users/date-of-birth",
+	"/profile/delete",
+	"/users/delete",
 	"/two-factor-challenge",
 ]);
 
