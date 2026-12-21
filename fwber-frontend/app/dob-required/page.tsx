@@ -16,7 +16,11 @@ import { ApiError } from '@/lib/api/client'
  * DobGate guard redirects them here, and the backend refuses their API
  * calls with 403 `dob_required` in the meantime. This page is the cure:
  * one form, the set-once endpoint, then onward. Logout and the public
- * contact/help pages stay reachable from here by design.
+ * contact/help pages stay reachable from here by design — and so is the
+ * exit: since the deletion exemption (Robert, Dec 20, 2026: "a member
+ * can always delete their account"), the footer links straight to
+ * /settings/account, where the delete form lives; the guard lets gated
+ * users through to that one page.
  */
 export default function DobRequiredPage() {
   const { token, isAuthenticated, isLoading, logout } = useAuth()
@@ -142,14 +146,22 @@ export default function DobRequiredPage() {
               Help
             </Link>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
-          >
-            <LogOut className="h-4 w-4" />
-            Log out
-          </button>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/settings/account"
+              className="text-red-600 hover:underline dark:text-red-400"
+            >
+              Delete my account
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
+            >
+              <LogOut className="h-4 w-4" />
+              Log out
+            </button>
+          </div>
         </div>
       </div>
     </div>
