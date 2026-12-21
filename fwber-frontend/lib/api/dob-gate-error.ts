@@ -55,6 +55,14 @@ export const DOB_REQUIRED_PATH = '/dob-required'
  * GATE_ALLOWED_PREFIXES in components/DobGate.tsx (the gate page itself,
  * the signed-out auth surfaces, and the public support pages the gate
  * page links to).
+ *
+ * '/settings/account' joined the list with the deletion exemption
+ * (Robert, Dec 20, 2026: "a member can always delete their account").
+ * The backend exempts POST /api/profile/delete + /api/users/delete from
+ * the gate, but the account page's own bootstrap calls still answer
+ * dob_required — without this entry the client would bounce a gated
+ * member off the very page that holds the delete form. Only the account
+ * page is allowed; the rest of /settings stays gated.
  */
 export const DOB_GATE_ALLOWED_PREFIXES: readonly string[] = [
   '/dob-required',
@@ -64,6 +72,7 @@ export const DOB_GATE_ALLOWED_PREFIXES: readonly string[] = [
   '/reset-password',
   '/contact',
   '/help',
+  '/settings/account',
 ]
 
 /**

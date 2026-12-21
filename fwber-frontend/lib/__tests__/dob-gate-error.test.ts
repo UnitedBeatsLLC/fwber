@@ -184,3 +184,25 @@ test('no gate redirect from surfaces reachable while gated (no loops)', () => {
   assert.equal(isDobGateAllowedPath('/loginish'), false)
   assert.equal(isDobGateAllowedPath('/dashboard'), false)
 })
+
+test('deletion exemption: the account page is reachable while gated, the rest of /settings is not', () => {
+  // Robert, Dec 20, 2026: "a member can always delete their account."
+  // The backend exempts the delete call itself; this list is what lets a
+  // gated member stay ON /settings/account (where the delete form lives)
+  // when the page's other calls answer dob_required — and what the
+  // DobGate navigation guard mirrors.
+  assert.equal(isDobGateAllowedPath('/settings/account'), true)
+  assert.equal(dobGateRedirectPath('/settings/account', 403, GATE_BODY), null, 'no bounce off the delete form')
+  // The allowance is exactly that one page — never widened to /settings.
+  assert.equal(isDobGateAllowedPath('/settings'), false)
+  assert.equal(isDobGateAllowedPath('/settings/privacy'), false)
+  assert.equal(isDobGateAllowedPath('/settings/security'), false)
+  assert.equal(isDobGateAllowedPath('/settings/accountant'), false, 'lookalike prefixes stay gated')
+  assert.equal(dobGateRedirectPath('/settings/privacy', 403, GATE_BODY), '/dob-required')
+  // And the gate itself is otherwise intact: app surfaces still route
+  // to the gate page, and the gate page itself never loops.
+  assert.equal(isDobGateAllowedPath('/matches'), false)
+  assert.equal(dobGateRedirectPath('/matches', 403, GATE_BODY), '/dob-required')
+  assert.equal(isDobGateAllowedPath('/dob-required'), true)
+  assert.equal(dobGateRedirectPath('/dob-required', 403, GATE_BODY), null)
+})
