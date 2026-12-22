@@ -326,7 +326,7 @@ export default function LandingVariantA() {
             <motion.div whileHover={{ y: -4 }}
               className="glass rounded-2xl p-8 sm:p-10 shadow-premium-lg border border-white/20 dark:border-white/5">
               <h3 className="mb-3 text-2xl font-bold text-foreground dark:text-foreground">
-                Ready to try a different kind of dating app?
+                Join FWBer — no friend requests, no rejection
               </h3>
               <p className="mb-6 text-muted-foreground dark:text-muted-foreground">Free to join. No credit card required.</p>
               <Link href="/register" onClick={() => trackCTAClick('bottom_cta_a')}
@@ -347,7 +347,7 @@ export default function LandingVariantA() {
               <span className="text-sm text-muted-foreground">© 2026 fwber</span>
             </div>
             <div className="flex flex-wrap justify-center gap-6 text-sm text-muted-foreground">
-              {[{ href: '/privacy', label: 'Privacy' }, { href: '/terms', label: 'Terms' }, { href: '/contact', label: 'Contact' }, { href: 'https://github.com/FWBerLLC/fwber', label: 'GitHub' }].map((link) => (
+              {[{ href: '/privacy', label: 'Privacy' }, { href: '/terms', label: 'Terms' }, { href: '/contact', label: 'Contact' }, { href: 'https://github.com/UnitedBeatsLLC/fwber', label: 'GitHub' }].map((link) => (
                 <Link key={link.label} href={link.href} {...(link.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                   className="transition-all hover:text-purple-500 dark:hover:text-purple-400">{link.label}</Link>
               ))}
