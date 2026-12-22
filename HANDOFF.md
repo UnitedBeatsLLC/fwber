@@ -1,3 +1,10 @@
+## Session 2026-12-22 (FWBer main) - v2.3.155: canonical landing — Variant A for every visitor
+
+**What shipped**
+- **One landing (main commit 08fd529b, cherry-picked onto the v2.3.154 release line)** - Robert ruled CANON = VARIANT A (Dec 22, 2026) after the landing-variant hunt proved the homepage was a client-side A/B test: `app/page.tsx` flipped a `Math.random` coin per browser profile, kept it sticky via the `fwber_ab_landing_variant` localStorage key, and lazy-loaded one of two materially different landings. Now `app/page.tsx` renders `LandingVariantA` directly; `LandingVariantB` is deleted from the build (git history is the archive); the Dec 15, 2026 ruled line "Join FWBer — no friend requests, no rejection" heads A's bottom CTA verbatim (byte-verified against B's copy before deletion); the landing footer GitHub link moves to `github.com/UnitedBeatsLLC/fwber` (the shared SiteFooter carries no GitHub link — checked; the stale URL existed only in the two variant footers). Source-contract pins in `lib/__tests__/landing-canon.test.ts`.
+- **Verification on the release tree** - frontend lib 40/40 (36 baseline + 4 new pins), backend 84 suites / 733 tests untouched-green, tsc clean, next build clean; build-output grep: A's hero present, "Real Connections. Zero Trace." absent, "REAL MONEY" absent, the ruled line present, UnitedBeatsLLC/fwber present, FWBerLLC/fwber absent. One named residual, deliberately out of scope: `lib/ab-testing.ts` still reads the orphaned variant key to tag CTA analytics events (nothing writes the key anymore, so it always reports 'unknown') — a follow-up cleanup, not part of this ruling.
+- **Release composition** - cut from the v2.3.154 release tag (92427af2) + the single canon commit (f300faf2) + this bump, pushed as tag `release-v2.3.155`, under Robert's standing directive (Dec 21: push + deploy to prod automatically when tests pass). No schema/SQL/env changes; frontend-only change, box deploy via deploy-frontend.sh.
+
 ## Session 2026-12-21 (FWBer main) - v2.3.154: gated members can actually reach the delete form (producer fix)
 
 **What shipped**

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.155] - 2026-12-22
+
+### Changed
+- **One canonical landing: Variant A for every visitor** - the homepage no longer runs a client-side A/B assignment (a per-browser coin flip kept sticky in local storage) that served two materially different landings behind the same URL. `app/page.tsx` renders Variant A directly for everyone, cold or returning; Variant B — the "Real Connections. Zero Trace." landing with its real-money referral pitch — is removed from the build (its source remains in git history). Robert's Dec 15, 2026 ruled line "Join FWBer — no friend requests, no rejection", which previously lived only in B's bottom CTA, now heads Variant A's bottom CTA verbatim. The landing footer's GitHub link is corrected to the post-transfer org, github.com/UnitedBeatsLLC/fwber. Ruled by Robert, Dec 22, 2026 (CANON = VARIANT A); pinned by source-contract tests in `lib/__tests__/landing-canon.test.ts`.
+
 ## [2.3.154] - 2026-12-21
 
 ### Fixed
