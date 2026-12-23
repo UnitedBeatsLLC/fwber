@@ -285,7 +285,10 @@ export default function MatchesDashboardPage() {
                         )}
                       </div>
                       <div className="text-sm font-semibold text-purple-600 dark:text-purple-400">
-                        {Math.round(match.compatibilityScore * 100)}%
+                        {/* F3: compatibilityScore is already 0–100 (the canonical
+                            pair score). The old *100 assumed a 0–1 fraction and,
+                            combined with the hardcoded 0 upstream, rendered 0%. */}
+                        {Math.round(match.compatibilityScore)}%
                       </div>
                     </div>
 

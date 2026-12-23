@@ -5,6 +5,7 @@ import { createNotification } from './notifications.js';
 import { pushMatchNotification, pushNotification } from '../socket.js';
 import { filePathToUrl } from '../lib/photos.js';
 import { checkAndUnlockAchievements } from '../lib/achievements.js';
+import { computePairScore, scorePairProfiles, componentAttainment } from '../services/CompatibilityService.js';
 
 const router = Router();
 
@@ -82,6 +83,16 @@ router.get('/', authenticate, async (req: any, res) => {
       skip: offset,
     });
 
+    // The viewer's own public photo count — needed when a candidate is the
+    // canonical (lower-id) viewer for the pair score (F3). Degrades to 0:
+    // a count failure must never take the whole deck down.
+    let myPhotoCount = 0;
+    try {
+      myPhotoCount = await prisma.photos.count({
+        where: { user_id: userId, is_private: false },
+      });
+    } catch { myPhotoCount = 0; }
+
     let scored = candidates
       .filter((u: any) => {
         const p = (Array.isArray(u.user_profiles) ? u.user_profiles[0] : u.user_profiles) || {};
@@ -95,23 +106,19 @@ router.get('/', authenticate, async (req: any, res) => {
       const theirGender = p.gender || null;
       const theirInterests: string[] = parseArr(p.interests);
       const sharedInterests = myInterests.filter(i => theirInterests.includes(i));
+      const theirPhotos: any[] = Array.isArray(u.photos) ? u.photos : [];
 
-      // Score calculation
-      let score = 20; // base
+      // F3: the compatibility score comes from the ONE canonical scorer
+      // (services/CompatibilityService), in canonical pair order (lower user
+      // id as viewer), so the deck shows the same number as every other
+      // surface. The deck previously computed a viewer-perspective variant
+      // inline while insights/history/stored scores all disagreed.
+      const pair = BigInt(u.id) < userId
+        ? scorePairProfiles(p, myProfile || {}, myPhotoCount)
+        : scorePairProfiles(myProfile || {}, p, theirPhotos.length);
+      const score = pair.score;
 
-      // Shared interests (+10 each, max 40)
-      score += Math.min(sharedInterests.length * 10, 40);
-
-      // Age preference match (+15 if within range)
-      if (theirAge && theirAge >= prefMinAge && theirAge <= prefMaxAge) score += 15;
-
-      // Mutual gender preference (+10)
-      // Simple: if user is straight, prefer opposite gender; if gay/lesbian, prefer same; bi/pan get bonus either way
-      if (myOrientation === 'straight' && theirGender && theirGender !== myGender) score += 10;
-      else if ((myOrientation === 'gay' || myOrientation === 'lesbian') && theirGender === myGender) score += 10;
-      else if (myOrientation === 'bisexual' || myOrientation === 'pansexual' || myOrientation === 'queer') score += 10;
-
-      // Location proximity (+15 if close)
+      // Display distance only (request coords vs candidate) — not a score input.
       let distanceMeters = 0;
       if (userLat && userLng && p.location_latitude && p.location_longitude) {
         const R = 6371;
@@ -119,31 +126,7 @@ router.get('/', authenticate, async (req: any, res) => {
         const dLon = ((Number(p.location_longitude) - userLng) * Math.PI) / 180;
         const a = Math.sin(dLat / 2) ** 2 + Math.cos((userLat * Math.PI) / 180) * Math.cos((Number(p.location_latitude) * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
         distanceMeters = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1000);
-        if (distanceMeters < 5000) score += 15;
-        else if (distanceMeters < 25000) score += 8;
-        else if (distanceMeters < 50000) score += 3;
       }
-
-      // Verified bonus (+5)
-      if (p.is_verified) score += 5;
-
-      // Bio bonus (+5)
-      if (p.bio && p.bio.length > 20) score += 5;
-
-      // Photo bonus (+5 if has at least one photo)
-      const theirPhotos: any[] = Array.isArray(u.photos) ? u.photos : [];
-      if (theirPhotos.length > 0) score += 5;
-
-      // Profile completeness bonus (+5 if profile is well-filled)
-      let completeness = 0;
-      if (p.display_name) completeness++;
-      if (p.bio && p.bio.length > 20) completeness++;
-      if (p.date_of_birth) completeness++;
-      if (p.location_city) completeness++;
-      if (theirInterests.length >= 3) completeness++;
-      if (completeness >= 4) score += 5;
-
-      score = Math.min(99, score);
 
       return {
         id: Number(u.id),
@@ -214,10 +197,16 @@ router.post('/action', authenticate, async (req: any, res) => {
     });
 
     if (existingLike) {
-      // Mutual match - update status to accepted
+      // Mutual match - update status to accepted, and store the canonical
+      // pair score (F3) instead of leaving the like-time placeholder.
+      const pair = await computePairScore(userId, targetId).catch(() => null);
       await prisma.matches.update({
         where: { id: existingLike.id },
-        data: { status: 'accepted', is_active: true },
+        data: {
+          status: 'accepted',
+          is_active: true,
+          ...(pair ? { match_score: pair.score } : {}),
+        },
       });
 
       // Notify both users
@@ -244,13 +233,18 @@ router.post('/action', authenticate, async (req: any, res) => {
       });
     }
 
-    // Create new match entry (pending - waiting for other user)
+    // Create new match entry (pending - waiting for other user).
+    // F3: store the canonical computed pair score — the old placeholder
+    // (50, or 100 for super_like) is what later surfaced as the bogus 55%
+    // (insights clamp) and the dashboard's phantom values.
+    const pair = await computePairScore(userId, targetId).catch(() => null);
     const match = await prisma.matches.create({
       data: {
         user1_id: userId,
         user2_id: targetId,
         status: 'pending',
-        match_score: action === 'super_like' ? 100 : 50,
+        match_score: pair?.score ?? 20,
+        created_at: new Date(),
       },
     });
 
@@ -483,6 +477,9 @@ router.get(['/established', '/accepted'], authenticate, async (req: any, res) =>
               sender_id: Number(lastMsg.sender_id),
               receiver_id: Number(lastMsg.receiver_id),
               content: lastMsg.content || '',
+              // F4: previews must know a message is ciphertext so they can
+              // render a neutral placeholder instead of leaking raw JSON.
+              is_encrypted: Boolean(lastMsg.is_encrypted),
               message_type: lastMsg.message_type || 'text',
               created_at: ts,
               updated_at: ts,
@@ -491,6 +488,12 @@ router.get(['/established', '/accepted'], authenticate, async (req: any, res) =>
             if (!entry.last_message_at || ts > entry.last_message_at) {
               entry.last_message_at = ts;
             }
+          }
+          // F3: established matches report the live canonical pair score,
+          // not whatever placeholder was stored when the like happened.
+          if (entry.relationship_type === 'match') {
+            const pair = await computePairScore(userId, partnerBigId).catch(() => null);
+            if (pair) entry.match_score = pair.score;
           }
         } catch (_) {}
       })
@@ -534,25 +537,30 @@ router.get('/history', authenticate, async (req: any, res) => {
       take: 50,
     });
 
-    const data = history.map((match: any) => {
+    // F3: history reports the live canonical pair score per pair.
+    const data = await Promise.all(history.map(async (match: any) => {
       const isUser1 = match.user1_id.toString() === userId.toString();
       const otherUser = isUser1
         ? match.users_matches_user2_idTousers
         : match.users_matches_user1_idTousers;
       const rawProfile = otherUser?.user_profiles;
       const profile = Array.isArray(rawProfile) ? rawProfile[0] || {} : (rawProfile || {});
+      const pair = otherUser?.id
+        ? await computePairScore(userId, BigInt(otherUser.id)).catch(() => null)
+        : null;
+      const liveScore = pair?.score ?? (match.match_score ? Number(match.match_score) : null);
 
       return {
         id: Number(match.id),
         name: profile.display_name || otherUser?.name || 'Anonymous',
         avatarUrl: profile.avatar_url || null,
         bio: profile.bio || null,
-        compatibilityScore: match.match_score,
-        score: match.match_score,
+        compatibilityScore: liveScore,
+        score: liveScore,
         status: match.status,
         createdAt: match.created_at?.toISOString() || null,
       };
-    });
+    }));
 
     res.json({ data });
   } catch (error: any) {
@@ -850,10 +858,13 @@ router.post('/nfc-exchange', authenticate, async (req: any, res) => {
       },
     });
 
+    // F3: even a verified in-person match stores the canonical pair score —
+    // the old forced 95 was another invented value feeding the surfaces.
+    const nfcPair = await computePairScore(userId, peerId).catch(() => null);
     const match = existing
       ? await prisma.matches.update({
           where: { id: existing.id },
-          data: { status: 'accepted', is_active: true, match_score: Math.max(Number(existing.match_score || 0), 95), updated_at: now },
+          data: { status: 'accepted', is_active: true, ...(nfcPair ? { match_score: nfcPair.score } : {}), updated_at: now },
         })
       : await prisma.matches.create({
           data: {
@@ -861,7 +872,7 @@ router.post('/nfc-exchange', authenticate, async (req: any, res) => {
             user2_id: u2,
             status: 'accepted',
             is_active: true,
-            match_score: 95,
+            match_score: nfcPair?.score ?? 20,
             created_at: now,
             updated_at: now,
           },
@@ -981,16 +992,32 @@ router.get('/:matchId/insights', authenticate, async (req: any, res) => {
     const theirLooking = parseArr(targetProfile?.looking_for).map(normalizeValue);
     const sharedGoals = myLooking.filter((g) => theirLooking.includes(g));
 
-    const base = Math.min(98, 68 + sharedInterests.length * 6);
-    const preferences = Math.min(99, 65 + sharedGoals.length * 10 + (myProfile?.drinking_status && myProfile?.drinking_status === targetProfile?.drinking_status ? 8 : 0));
-    const behavioral = Math.min(96, 70 + (targetProfile?.is_verified ? 12 : 0) + (myProfile?.fitness_level && myProfile?.fitness_level === targetProfile?.fitness_level ? 8 : 0));
-    const communication = Math.min(99, 64 + Math.min(30, msgCount * 3));
-    const mutual = match?.status === 'accepted' ? 92 : Math.min(90, 62 + sharedInterests.length * 7);
-    const recency = 85;
+    // F3: insights used to invent its subscores (base = 68 + shared*6, a
+    // constant recency of 85, …) and clamp them over the stored placeholder
+    // match_score — the direct cause of the same pair reading 76/55/81 on
+    // different loads. The breakdown is now the canonical pair score's real
+    // components (attainment % per component), and the total IS the
+    // canonical score every other surface shows.
+    const isSelf = userId === targetUserId;
+    const pair = isSelf ? null : await computePairScore(userId, targetUserId).catch(() => null);
+    const att = pair ? componentAttainment(pair.components) : null;
+    const avg = (...xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
 
-    const totalScore = match?.match_score
-      ? Math.max(55, Math.min(99, Number(match.match_score)))
-      : Math.round((base + preferences + behavioral + communication + mutual + recency) / 6);
+    const breakdown = att
+      ? {
+          base: att.shared_interests,
+          preferences: att.age_preference,
+          behavioral: avg(att.verified, att.bio, att.completeness),
+          // Real signal: how much the pair has actually talked (10+ messages = 100).
+          communication: Math.min(100, msgCount * 10),
+          // An accepted match is mutual by definition; before that, the
+          // orientation/preference fit is the honest mutual-interest proxy.
+          mutual: match?.status === 'accepted' ? 100 : att.orientation_fit,
+          recency: att.proximity,
+        }
+      : { base: 0, preferences: 0, behavioral: 0, communication: 0, mutual: 0, recency: 0 };
+
+    const totalScore = pair ? pair.score : null;
 
     const unlocked = Boolean(unlockRecord || creatorSub || userId === targetUserId);
     const targetName = targetProfile?.display_name || 'this match';
@@ -1000,27 +1027,23 @@ router.get('/:matchId/insights', authenticate, async (req: any, res) => {
 
     const data = {
       total_score: totalScore,
+      is_self: isSelf,
       unlocked,
       is_locked: !unlocked,
       token_cost: 10,
-      ai_explanation: unlocked
+      ai_explanation: unlocked && totalScore != null
         ? `You and ${targetName} score ${totalScore}% overall driven by ${sharedSummary}${sharedGoals.length ? ` and aligned ${sharedGoals[0]} intentions` : ''}.`
         : null,
       shared_interests: unlocked ? sharedInterests : [],
-      breakdown: {
-        base,
-        preferences,
-        behavioral,
-        communication,
-        mutual,
-        recency,
-      },
-      details: {
-        physical: Math.min(97, Math.round((base + behavioral) / 2)),
-        sexual: Math.min(96, Math.round((preferences + mutual) / 2)),
-        lifestyle: preferences,
-        personality: Math.min(98, Math.round((communication + mutual) / 2)),
-      },
+      breakdown,
+      details: att
+        ? {
+            physical: att.proximity,
+            sexual: att.orientation_fit,
+            lifestyle: breakdown.preferences,
+            personality: avg(att.bio, att.completeness, att.shared_interests),
+          }
+        : { physical: 0, sexual: 0, lifestyle: 0, personality: 0 },
     };
 
     return res.json({ success: true, data });

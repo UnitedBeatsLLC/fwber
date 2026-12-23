@@ -10,6 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { getConversations, type Conversation } from "@/lib/api/messages";
+import { previewText } from "@/lib/message-preview";
 import { getPublicProfile } from "@/lib/api/profile";
 import { api } from "@/lib/api/client";
 import ReportModal from "@/components/ReportModal";
@@ -452,7 +453,7 @@ export default function MessagesPage() {
 															"Anonymous"}
 													</p>
 													<p className="text-sm text-muted-foreground truncate">
-														{conversation.last_message?.content ||
+														{previewText(conversation.last_message) ||
 															"No messages yet"}
 													</p>
 												</div>

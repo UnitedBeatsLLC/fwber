@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import UserAvatar from './UserAvatar';
 import { api } from '@/lib/api/client';
+import { parseValidDate } from '@/lib/format-date';
 import { PresenceIndicator, usePresenceContext } from './realtime/PresenceComponents';
 
 interface ActivityItem {
@@ -129,10 +130,12 @@ export function ActivityFeed({
     }
   };
 
-  // Format relative time
+  // Format relative time. F2: a missing/unparseable timestamp renders
+  // nothing — never "Invalid Date" (NaN diffs used to fall through to it).
   const formatRelativeTime = (timestamp: string) => {
+    const time = parseValidDate(timestamp);
+    if (!time) return '';
     const now = new Date();
-    const time = new Date(timestamp);
     const diff = now.getTime() - time.getTime();
     const minutes = Math.floor(diff / 60000);
     const hours = Math.floor(minutes / 60);

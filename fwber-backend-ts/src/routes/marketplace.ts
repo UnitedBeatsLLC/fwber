@@ -20,6 +20,23 @@ const serializeItem = (item: any) => ({
   merchant_verified: item.merchant_profiles?.verification_status === 'approved',
 });
 
+// F7 (2026-12-23): the production inventory table holds duplicate rows for
+// the same item (the seed inserted some items 2–3 times under different
+// ids), so every list rendered the same items repeatedly. Lists dedupe by
+// (merchant_profile_id, name), keeping the first — newest, given the
+// created_at desc ordering — row. The underlying duplicate rows are a data
+// cleanup item, reported with the fix train; this keeps every list surface
+// correct regardless of seed state.
+function dedupeItems<T extends { merchant_profile_id: number; name: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = `${item.merchant_profile_id}::${item.name}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // GET /api/marketplace — root list (alias for /items)
 router.get('/', authenticate, async (req: any, res) => {
   try {
@@ -44,7 +61,8 @@ router.get('/', authenticate, async (req: any, res) => {
       prisma.merchant_inventories.count({ where })
     ]);
 
-    res.json({ items: items.map(serializeItem), total, page, limit });
+    const deduped = dedupeItems(items.map(serializeItem));
+    res.json({ items: deduped, total, page, limit });
   } catch (err: any) {
     console.error('[marketplace] list error:', err.message);
     res.json({ items: [], total: 0, page: 1, limit: 20 });
@@ -79,7 +97,7 @@ router.get('/nearby', authenticate, async (req: any, res) => {
     const total = await prisma.merchant_inventories.count({ where });
 
     res.json({
-      items: items.map(serializeItem),
+      items: dedupeItems(items.map(serializeItem)),
       total, page, limit,
       center: { lat, lng },
       radius_m: radiusM,
@@ -103,7 +121,7 @@ router.get('/items', authenticate, async (req: any, res) => {
         }
       }
     });
-    res.json({ items: items.map(serializeItem) });
+    res.json({ items: dedupeItems(items.map(serializeItem)) });
   } catch (err: any) {
     console.error('[marketplace] items error:', err.message);
     res.json({ items: [] });

@@ -169,7 +169,11 @@ export async function getMutualMatches(): Promise<Match[]> {
       bio: profile.bio,
       locationDescription: profile.location_description,
       distance: 0, // Not available in established matches
-      compatibilityScore: 0, // Not available in established matches
+      // F3: established matches DO carry the canonical pair score now
+      // (backend match_score, computed live by CompatibilityService) — this
+      // mapping used to hardcode 0, which is why the Match Dashboard showed
+      // 0% for a pair every other surface scored in the 90s.
+      compatibilityScore: typeof c.match_score === 'number' ? c.match_score : 0,
       lastSeenAt: otherUser.last_seen_at,
       profile: {
         display_name: profile.display_name || otherUser.name,

@@ -7,6 +7,7 @@ import { filePathToUrl } from '../lib/photos.js';
 import { WingmanService } from '../services/WingmanService.js';
 import { MatchingHeuristicService } from '../services/MatchingHeuristicService.js';
 import { generateText } from '../lib/wingman-ai.js';
+import { computePairScore } from '../services/CompatibilityService.js';
 
 const router = Router();
 const matchingService = new MatchingHeuristicService();
@@ -55,6 +56,15 @@ async function getBlockedPartnerSet(userId: bigint): Promise<Set<string>> {
 }
 
 function serializeMessage(msg: any) {
+  // F4: reactions ride along when the query included them (message_reactions
+  // rows). Shape matches what RealTimeChat renders: [{emoji, user_name}].
+  const reactions = Array.isArray(msg.message_reactions)
+    ? msg.message_reactions.map((r: any) => ({
+        emoji: r.emoji,
+        user_id: Number(r.user_id),
+        user_name: r.users?.name || 'Unknown',
+      }))
+    : [];
   return {
     id: Number(msg.id),
     uuid: msg.uuid,
@@ -70,6 +80,7 @@ function serializeMessage(msg: any) {
     sent_at: msg.sent_at?.toISOString(),
     read_at: msg.read_at?.toISOString(),
     created_at: msg.created_at?.toISOString(),
+    reactions,
   };
 }
 
@@ -119,6 +130,8 @@ router.get('/', async (req: any, res) => {
           content: msg.content,
           created_at: msg.sent_at?.toISOString(),
           sender_id: Number(msg.sender_id),
+          // F4: previews must be able to tell ciphertext from plaintext.
+          is_encrypted: Boolean(msg.is_encrypted),
         },
         unread_count: unreadCount,
       });
@@ -251,6 +264,8 @@ router.get('/conversations', async (req: any, res) => {
         last_message: lastMsg ? {
           content: lastMsg.content,
           sender_id: Number(lastMsg.sender_id),
+          // F4: previews must be able to tell ciphertext from plaintext.
+          is_encrypted: Boolean(lastMsg.is_encrypted),
           sent_at: lastMsg.sent_at || lastMsg.created_at || null,
           created_at: (lastMsg.sent_at || lastMsg.created_at)?.toISOString?.() || null,
           is_read: lastMsg.is_read,
@@ -470,7 +485,19 @@ router.get('/:id', async (req: any, res) => {
     if (before) where.sent_at = { lt: new Date(before) };
 
     const [messages, atmosphere] = await Promise.all([
-      prisma.messages.findMany({ where, orderBy: { sent_at: 'desc' }, take: limit }),
+      prisma.messages.findMany({
+        where,
+        orderBy: { sent_at: 'desc' },
+        take: limit,
+        // F4: reactions are part of the message payload (they were stored
+        // nowhere before 0003_message_reactions.sql).
+        include: {
+          message_reactions: {
+            include: { users: { select: { name: true } } },
+            orderBy: { created_at: 'asc' },
+          },
+        },
+      }),
       matchingService.calculateConversationVibe(userId, partnerId)
     ]);
 
@@ -539,11 +566,17 @@ router.post('/', upload.single('media'), async (req: any, res) => {
         sender_id: userId,
         receiver_id: receiverBigId,
         content: content || '',
+        // F4/F2: the websocket send path stores is_encrypted + created_at;
+        // the REST path stored neither, so REST-sent encrypted messages
+        // lost their flag (previews couldn't tell ciphertext from text) and
+        // their timestamp. Accept and store both here too.
+        is_encrypted: Boolean((req.body as any)?.is_encrypted),
         media_url: mediaUrl,
         media_type: mediaType,
         media_duration: media_duration ? parseFloat(media_duration) : null,
         message_type: message_type || (req.file ? 'image' : 'text'),
         sent_at: new Date(),
+        created_at: new Date(),
       },
     });
 
@@ -569,15 +602,18 @@ router.post('/', upload.single('media'), async (req: any, res) => {
         },
       });
     } else {
-      // No match exists — create one so the conversation is visible
+      // No match exists — create one so the conversation is visible.
+      // F3: canonical pair score, not the placeholder 50.
+      const pair = await computePairScore(userId, receiverBigId).catch(() => null);
       await prisma.matches.create({
         data: {
           user1_id: userId < receiverBigId ? userId : receiverBigId,
           user2_id: userId < receiverBigId ? receiverBigId : userId,
-          match_score: 50,
+          match_score: pair?.score ?? 20,
           status: 'accepted',
           is_active: true,
           last_message_at: new Date(),
+          created_at: new Date(),
         },
       });
     }
@@ -600,8 +636,52 @@ router.post('/', upload.single('media'), async (req: any, res) => {
 });
 
 // POST /api/messages/:id/react
+// F4: this was a stub — it returned {success:true} and stored nothing, so a
+// reaction never rendered on either side. Real implementation backed by
+// message_reactions (0003_message_reactions.sql): the caller must be a
+// party to the message; the same user+emoji again toggles the reaction off.
 router.post('/:id/react', async (req: any, res) => {
-  res.json({ success: true });
+  try {
+    const userId = BigInt(req.user.id);
+    const messageId = BigInt(req.params.id);
+    const emoji = String((req.body || {}).emoji || '').trim();
+    if (!emoji) {
+      return res.status(400).json({ message: 'emoji is required' });
+    }
+    const msg = await prisma.messages.findUnique({ where: { id: messageId } });
+    if (!msg) {
+      return res.status(404).json({ message: 'Message not found' });
+    }
+    if (msg.sender_id !== userId && msg.receiver_id !== userId) {
+      return res.status(403).json({ message: 'Cannot react to a message you are not part of' });
+    }
+    const existing = await prisma.message_reactions.findFirst({
+      where: { message_id: messageId, user_id: userId, emoji },
+    });
+    if (existing) {
+      await prisma.message_reactions.delete({ where: { id: existing.id } });
+    } else {
+      await prisma.message_reactions.create({
+        data: { message_id: messageId, user_id: userId, emoji, created_at: new Date() },
+      });
+    }
+    const reactions = await prisma.message_reactions.findMany({
+      where: { message_id: messageId },
+      include: { users: { select: { name: true } } },
+      orderBy: { created_at: 'asc' },
+    });
+    res.json({
+      success: true,
+      reactions: reactions.map((r: any) => ({
+        emoji: r.emoji,
+        user_id: Number(r.user_id),
+        user_name: r.users?.name || 'Unknown',
+      })),
+    });
+  } catch (error: any) {
+    console.error('[Messages] React error:', error.message);
+    res.status(500).json({ message: 'Failed to react to message' });
+  }
 });
 
 

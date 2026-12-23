@@ -14,6 +14,7 @@ import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppHeader from '@/components/AppHeader';
 import { useAuth } from '@/lib/auth-context';
+import { formatDateOnly } from '@/lib/format-date';
 
 export default function GroupDetailPage() {
   const params = useParams();
@@ -214,7 +215,7 @@ export default function GroupDetailPage() {
                           <div>
                             <div className="font-semibold">{post.user?.name || 'Unknown User'}</div>
                             <div className="text-xs text-muted-foreground">
-                              {new Date(post.created_at).toLocaleDateString()}
+                              {formatDateOnly(post.created_at)}
                             </div>
                           </div>
                         </div>

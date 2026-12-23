@@ -9,6 +9,45 @@ dotenv.config({ quiet: true });
 const router = Router();
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 
+/**
+ * F6 (validation fix train 2026-12-23): the app keeps TWO token ledgers —
+ * `wallet_transactions` (most flows) and `token_transactions` (referrals,
+ * quests, avatar metering, merchant broadcasts via TokenDistributionService).
+ * The wallet surfaces used to read only the first, so a user whose balance
+ * moved through the second ledger saw a history that could never sum to
+ * their balance. Until the ledgers are unified at the write side, the read
+ * side merges both, normalized to the wallet_transactions shape.
+ * token_transactions ids are offset so React keys / row ids never collide.
+ */
+const TOKEN_TX_ID_OFFSET = 1_000_000_000;
+
+export async function mergedWalletHistory(userId: bigint, take: number): Promise<any[]> {
+  const [walletTxs, tokenTxs] = await Promise.all([
+    prisma.wallet_transactions.findMany({
+      where: { user_id: userId },
+      orderBy: { created_at: 'desc' },
+      take,
+    }).catch(() => [] as any[]),
+    prisma.token_transactions.findMany({
+      where: { user_id: userId },
+      orderBy: { created_at: 'desc' },
+      take,
+    }).catch(() => [] as any[]),
+  ]);
+  const normalizedTokenTxs = (tokenTxs as any[]).map((t) => ({
+    id: TOKEN_TX_ID_OFFSET + Number(t.id),
+    user_id: t.user_id,
+    amount: t.amount,
+    type: t.type,
+    description: t.description || '',
+    created_at: t.created_at,
+    updated_at: t.updated_at,
+  }));
+  return [...(walletTxs as any[]), ...normalizedTokenTxs]
+    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+    .slice(0, take);
+}
+
 // GET /api/wallet - Get user wallet balance
 // GET /api/wallet/balance - Alias for balance
 async function getWalletBalance(req: any, res: any) {
@@ -25,11 +64,7 @@ async function getWalletBalance(req: any, res: any) {
 
     let transactions: any[] = [];
     try {
-      transactions = await prisma.wallet_transactions.findMany({
-        where: { user_id: userId },
-        orderBy: { created_at: 'desc' },
-        take: 5
-      });
+      transactions = await mergedWalletHistory(userId, 5);
     } catch (_) {}
 
     // Referral count
@@ -64,11 +99,7 @@ router.get('/balance', authenticate, getWalletBalance);
 router.get('/transactions', authenticate, async (req: any, res) => {
   const userId = BigInt(req.user.id);
   try {
-    const transactions = await prisma.wallet_transactions.findMany({
-      where: { user_id: userId },
-      orderBy: { created_at: 'desc' },
-      take: 20
-    });
+    const transactions = await mergedWalletHistory(userId, 20);
     res.json({ transactions, total: transactions.length });
   } catch (error) {
     // Fallback: if wallet_transactions not available, check merchant_payments

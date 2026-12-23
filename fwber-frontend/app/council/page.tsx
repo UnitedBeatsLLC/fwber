@@ -4,6 +4,7 @@ import { Suspense, useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
+import { useWallet } from '@/lib/hooks/useWallet';
 import { api } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -67,6 +68,13 @@ function CouncilHubInner() {
               : 'active';
 
     const { token, user } = useAuth();
+    // F6: voting power reads the SAME live wallet source as /wallet
+    // (GET /api/wallet), not the auth-context snapshot — the snapshot is
+    // frozen at login, which is how Council showed 164 FWB against a
+    // 104 FWB wallet during validation. The server still computes the
+    // recorded vote weight from the DB balance; this is display parity.
+    const { data: walletData } = useWallet();
+    const liveBalance = walletData ? Number(walletData.balance || 0) : Number(user?.token_balance || 0);
     const { toast } = useToast();
     const [activeTab, setActiveTab] = useState<'active' | 'history' | 'appeals'>(initialTab);
     const [activeProposals, setActiveProposals] = useState<Proposal[]>([]);
@@ -121,7 +129,7 @@ function CouncilHubInner() {
                 `/governance/proposals/${proposalId}/vote`,
                 { option_index: optionIndex }
             );
-            const recordedWeight = res?.vote?.token_weight ?? Math.max(1, Number(user?.token_balance || 0));
+            const recordedWeight = res?.vote?.token_weight ?? Math.max(1, liveBalance);
             toast({
                 title: 'Vote Recorded & Hashed',
                 description: `Recorded ${recordedWeight} FWB voting weight (${res?.vote?.option_voted || 'Option selected'}).`,
@@ -228,7 +236,7 @@ function CouncilHubInner() {
                                                 Your Voting Power
                                             </p>
                                             <p className="text-lg font-black dark:text-foreground">
-                                                {Math.max(1, Number(user?.token_balance || 0))} FWB
+                                                {Math.max(1, liveBalance)} FWB
                                             </p>
                                         </div>
                                     </div>

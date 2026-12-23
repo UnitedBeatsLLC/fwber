@@ -301,7 +301,12 @@ describe('v2.3.92 Consolidation: Moderation, ZK Proximity, Federated Login, Crea
   it('4. Match Insights computes locked/unlocked state and performs atomic 10-FWB unlock', async () => {
     mockPrisma.matches.findUnique.mockResolvedValue(null);
     mockPrisma.matches.findFirst.mockResolvedValue({ id: 99n, user1_id: 10n, user2_id: 20n, status: 'accepted', match_score: 88 });
+    // Two profile reads for the insights handler itself, then two more for
+    // the canonical CompatibilityService (F3), which loads the pair in
+    // canonical order (lower id = viewer): Alice(10) viewing Bob(20).
     mockPrisma.user_profiles.findFirst
+      .mockResolvedValueOnce({ display_name: 'Alice', interests: ['music', 'hiking'], looking_for: ['dating'] })
+      .mockResolvedValueOnce({ display_name: 'Bob', interests: ['music', 'cooking'], looking_for: ['dating'], is_verified: true })
       .mockResolvedValueOnce({ display_name: 'Alice', interests: ['music', 'hiking'], looking_for: ['dating'] })
       .mockResolvedValueOnce({ display_name: 'Bob', interests: ['music', 'cooking'], looking_for: ['dating'], is_verified: true });
     mockPrisma.content_unlocks.findUnique.mockResolvedValue(null);
@@ -312,7 +317,10 @@ describe('v2.3.92 Consolidation: Moderation, ZK Proximity, Federated Login, Crea
       .get('/api/matches/20/insights')
       .set('Authorization', `Bearer ${userToken}`);
     expect(lockedRes.status).toBe(200);
-    expect(lockedRes.body.data.total_score).toBe(88);
+    // F3: total_score is the canonical computed pair score, NOT the stored
+    // match_score (88). Canonical components for Alice→Bob: base 20 +
+    // shared interests 10 (music) + verified 5 = 35.
+    expect(lockedRes.body.data.total_score).toBe(35);
     expect(lockedRes.body.data.is_locked).toBe(true);
 
     mockPrisma.users.update.mockResolvedValue({ token_balance: 90 });

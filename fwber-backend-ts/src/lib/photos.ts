@@ -29,9 +29,24 @@ export function filePathToUrl(filePath: string | null | undefined): string {
   if (filePath.startsWith('/uploads')) {
     relativePath = filePath;
   } else {
-    // Absolute filesystem path — extract the filename
-    const filename = path.basename(filePath);
-    relativePath = `/uploads/${filename}`;
+    // Preserve everything from the uploads/ segment onward. F5
+    // (2026-12-23): this used to reduce the path to its basename,
+    // flattening subdirectories — avatar pipeline files live in
+    // uploads/avatars/ and are stored as "avatars/<file>" or as absolute
+    // disk paths, so their URLs lost the avatars/ segment and served the
+    // missing-upload placeholder instead of the image. A relative path
+    // with no uploads/ segment is relative to the uploads root.
+    const normalized = filePath.replace(/\\/g, '/');
+    const uploadsIdx = normalized.indexOf('/uploads/');
+    if (uploadsIdx >= 0) {
+      relativePath = normalized.slice(uploadsIdx);
+    } else if (normalized.startsWith('uploads/')) {
+      relativePath = `/${normalized}`;
+    } else if (normalized.includes('/')) {
+      relativePath = `/uploads/${normalized.replace(/^\/+/, '')}`;
+    } else {
+      relativePath = `/uploads/${normalized}`;
+    }
   }
 
   // Prepend API base URL if configured

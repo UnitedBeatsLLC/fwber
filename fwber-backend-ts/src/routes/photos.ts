@@ -53,7 +53,10 @@ const API_BASE = process.env.API_BASE_URL || '';
 function serialize(photo: any) {
   return {
     id: String(photo.id),
-    url: `${API_BASE}/uploads/${photo.filename}`,
+    // F5: the URL must derive from file_path (which knows the subdirectory,
+    // e.g. avatars/), not from the bare filename — filename-only URLs 404'd
+    // into the placeholder for every avatar-pipeline photo.
+    url: filePathToUrl(photo.file_path) || `${API_BASE}/uploads/${photo.filename}`,
     thumbnail_url: photo.thumbnail_path ? `${API_BASE}/uploads/thumbnails/${path.basename(photo.thumbnail_path)}` : null,
     file_path: filePathToUrl(photo.file_path),
     original_path: photo.original_path,
@@ -195,7 +198,7 @@ router.post('/', authenticate, uploadSinglePhoto, async (req: any, res: Response
     // Sync primary photo to user_profiles.avatar_url
     if (isPrimary) {
       try {
-        const avatarUrl = `${API_BASE}/uploads/${file.filename}`;
+        const avatarUrl = filePathToUrl(photo.file_path);
         await prisma.user_profiles.updateMany({
           where: { user_id: userId },
           data: { avatar_url: avatarUrl, updated_at: new Date() },
@@ -319,7 +322,7 @@ router.delete('/:id', authenticate, async (req: any, res: Response) => {
         const nextPrimary = await prisma.photos.findFirst({
           where: { user_id: userId, is_primary: true },
         });
-        const avatarUrl = nextPrimary ? `${API_BASE}/uploads/${nextPrimary.filename}` : null;
+        const avatarUrl = nextPrimary ? filePathToUrl(nextPrimary.file_path) : null;
         await prisma.user_profiles.updateMany({
           where: { user_id: userId },
           data: { avatar_url: avatarUrl, updated_at: new Date() },
@@ -393,7 +396,7 @@ router.post('/:id/set-primary', authenticate, async (req: any, res: Response) =>
 
     // Sync primary photo URL to user_profiles.avatar_url
     try {
-      const avatarUrl = `${API_BASE}/uploads/${photo.filename}`;
+      const avatarUrl = filePathToUrl(photo.file_path);
       await prisma.user_profiles.updateMany({
         where: { user_id: userId },
         data: { avatar_url: avatarUrl, updated_at: new Date() },

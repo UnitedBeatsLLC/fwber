@@ -124,11 +124,11 @@ function TranslateButton({
 
 function EncryptedMessageContent({
 	content,
-	senderId,
+	peerId,
 	isOwnMessage,
 }: {
 	content: string;
-	senderId: number;
+	peerId: number;
 	isOwnMessage: boolean;
 }) {
 	const { decrypt, isReady } = useE2EEncryption();
@@ -143,7 +143,14 @@ function EncryptedMessageContent({
 		}
 		const decryptMsg = async () => {
 			try {
-				const text = await decrypt(senderId, content);
+				// F4: ALWAYS decrypt with the PEER's id. The shared key is
+				// derived from my private key + the peer's public key, for
+				// messages in both directions. This component used to pass
+				// the SENDER's id, so for your own messages it derived a
+				// self-key and AES-GCM failed — your own sent messages
+				// rendered "Failed to decrypt message" on your own screen
+				// while the recipient read them fine.
+				const text = await decrypt(peerId, content);
 				setDecryptedText(text);
 			} catch (e) {
 				console.error("Decryption failed", e);
@@ -151,7 +158,7 @@ function EncryptedMessageContent({
 			}
 		};
 		decryptMsg();
-	}, [content, senderId, isReady, decrypt]);
+	}, [content, peerId, isReady, decrypt]);
 
 	if (error)
 		return (
@@ -771,7 +778,7 @@ export default function RealTimeChat({
 									{!mediaUrl && messageType === "text" && (
 										<EncryptedMessageContent
 											content={content}
-											senderId={parseInt(msg.from_user_id || "0")}
+											peerId={parseInt(recipientId)}
 											isOwnMessage={isOwnMessage}
 										/>
 									)}

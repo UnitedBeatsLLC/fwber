@@ -285,7 +285,9 @@ router.get('/activity', async (req: any, res) => {
         activities.push({
           id: `msg-${msg.id}`,
           type: 'message',
-          description: msg.content?.substring(0, 60),
+          // F4: an encrypted message's content is ciphertext JSON — never
+          // surface it as an activity description.
+          description: msg.is_encrypted ? 'Sent an encrypted message' : msg.content?.substring(0, 60),
           user: {
             id: Number(sender.id),
             name: profile?.display_name || sender.name || 'Someone',

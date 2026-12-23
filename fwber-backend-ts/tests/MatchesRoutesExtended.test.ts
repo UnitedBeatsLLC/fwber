@@ -347,6 +347,9 @@ describe('Matches Routes — extended coverage', () => {
   // ── GET /history ─────────────────────────────────────────────────────────
   describe('GET /history', () => {
     it('maps rows to the history shape', async () => {
+      // F3: the score fields carry the live canonical pair score, not the
+      // stored match_score (91). Profiles are unstubbed here (null), so the
+      // canonical score is the bare base of 20.
       m.matchesFindMany.mockResolvedValue([
         {
           id: 5n,
@@ -369,8 +372,8 @@ describe('Matches Routes — extended coverage', () => {
       expect(res.body.data[0]).toMatchObject({
         id: 5,
         name: 'P',
-        compatibilityScore: 91,
-        score: 91,
+        compatibilityScore: 20,
+        score: 20,
         status: 'accepted',
       });
     });
@@ -599,10 +602,15 @@ describe('Matches Routes — extended coverage', () => {
       expect(res.body.data.is_locked).toBe(false);
     });
 
-    it('clamps a persisted match_score into the 55-99 band', async () => {
+    it('ignores the persisted match_score — the total is the computed pair score (F3)', async () => {
+      // Before the F3 fix this asserted the stored score clamped into
+      // 55–99 (500 → 99). That stored-placeholder clamp was the defect:
+      // insights must report the ONE canonical computed pair score. With
+      // both profiles unstubbed (null → empty), the canonical score is the
+      // bare base of 20, and the stored 500 must not leak through.
       m.matchesFindUnique.mockResolvedValue({ ...match(), match_score: 500 });
       const res = await call('get', '/:matchId/insights', { params: { matchId: '1' } });
-      expect(res.body.data.total_score).toBe(99);
+      expect(res.body.data.total_score).toBe(20);
     });
 
     it('500 on a DB throw', async () => {
