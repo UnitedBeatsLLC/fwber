@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.155 "One UI: parity mode removed, all features shown; gated session survives reload"
+## Current Version: 2.3.156 "Validation fix train: gifts, dates, one compatibility score, E2EE sender decrypt, avatar URLs, wallet ledger"
 
 **Last Updated:** 2026-12-10
 
