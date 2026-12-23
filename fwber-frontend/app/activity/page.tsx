@@ -5,6 +5,7 @@ import Link from 'next/link'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import AppHeader from '@/components/AppHeader'
 import { api } from '@/lib/api/client'
+import { formatDateTime } from '@/lib/format-date'
 import { Clock, Heart, MessageSquare, Eye, UserPlus, Gift, Sparkles } from 'lucide-react'
 
 interface ActivityItem {
@@ -122,7 +123,7 @@ function ActivityPageContent() {
                         <div className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">{getDescription(activity)}</div>
                         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                           <Clock className="h-3.5 w-3.5" />
-                          {new Date(activity.timestamp).toLocaleString()}
+                          {formatDateTime(activity.timestamp)}
                           {activity.match_score ? <span>· {activity.match_score}% match</span> : null}
                         </div>
                       </div>

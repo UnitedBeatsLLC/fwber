@@ -9,7 +9,11 @@ router.get('/', authenticate, async (req: any, res) => {
   try {
     const { radius = 50, latitude, longitude, type, ranking_strategy } = req.query;
 
-    const where: any = { status: 'upcoming' };
+    // F7 (2026-12-23): "upcoming" is a status flag nothing ever ages — the
+    // seeded events still carry it months after their start date, so the
+    // list presented long-past events as upcoming. An event whose start
+    // has passed is not upcoming regardless of the stale flag.
+    const where: any = { status: 'upcoming', starts_at: { gte: new Date() } };
     if (type) where.type = String(type);
 
     const events = await prisma.events.findMany({

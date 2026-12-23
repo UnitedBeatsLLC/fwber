@@ -121,6 +121,7 @@ router.post('/answer', async (req: any, res) => {
 
 import { MatchingHeuristicService } from '../services/MatchingHeuristicService.js';
 import { NarrativeService } from '../services/NarrativeService.js';
+import { computePairScore } from '../services/CompatibilityService.js';
 
 const matchingService = new MatchingHeuristicService();
 const narrativeService = new NarrativeService();
@@ -128,9 +129,18 @@ const narrativeService = new NarrativeService();
 router.get('/compatibility/:matchId', async (req: any, res) => {
   try {
     const userId = BigInt(req.user.id);
-    const matchId = BigInt(req.params.matchId);
-    const score = await matchingService.calculateCompatibility(userId, matchId);
-    res.json({ score: Math.round(score * 100) });
+    const otherUserId = BigInt(req.params.matchId);
+    // F3: a user is never scored against themselves — the heuristic engine
+    // happily returned 79% for a self-pair. No score exists; say so.
+    if (userId === otherUserId) {
+      return res.json({ score: null });
+    }
+    // F3: the canonical pair score (CompatibilityService) — the same number
+    // the deck, insights, established and history surfaces show. This route
+    // previously ran the separate MatchingHeuristicService engine, a fourth
+    // divergent score source.
+    const pair = await computePairScore(userId, otherUserId);
+    res.json({ score: pair ? pair.score : null });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

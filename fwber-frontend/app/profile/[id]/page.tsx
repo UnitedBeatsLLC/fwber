@@ -13,7 +13,7 @@ import { PresenceIndicator } from '@/components/realtime/PresenceComponents';
 import TipButton from '@/components/tipping/TipButton';
 import PhotoRevealGate from '@/components/PhotoRevealGate';
 import { EvolvingAvatar } from '@/components/ui/EvolvingAvatar';
-import { RelationshipTier } from '@/lib/relationshipTiers';
+import { RelationshipTier, calculateRelationshipTier } from '@/lib/relationshipTiers';
 import { photoAPI } from '@/lib/api/photos';
 import GiftShopModal from '@/components/gifts/GiftShopModal';
 import { BookHeart, Compass, Gift, HeartHandshake, ShieldCheck, Sparkles, Globe, Copy, UserPlus, UserCheck, Ban, MessageCircle } from 'lucide-react';
@@ -38,6 +38,11 @@ export default function PublicProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [actionPerformed, setActionPerformed] = useState(false);
   const [isMatched, setIsMatched] = useState(false);
+  // F5: the matched entry + real tier counts for the photo gate. The gate
+  // used to be hardcoded to DISCOVERY, so a matched partner was still told
+  // "Match to unlock real photos" by a profile they were matched with.
+  const [matchedMatchId, setMatchedMatchId] = useState<number | null>(null);
+  const [tierCounts, setTierCounts] = useState<{ messages: number; days: number; met: boolean } | null>(null);
   const [isGiftModalOpen, setIsGiftModalOpen] = useState(false);
   // Relationship with the viewed user: 'loading' while we check.
   const [friendStatus, setFriendStatus] = useState<'none' | 'pending' | 'friends' | 'blocked' | 'loading'>('loading');
@@ -148,6 +153,8 @@ export default function PublicProfilePage() {
 
     setFriendStatus('loading');
     setIsMatched(false);
+    setMatchedMatchId(null);
+    setTierCounts(null);
     setConfirmBlock(false);
     Promise.all([
       api.get('/friends').catch(() => []),
@@ -162,10 +169,29 @@ export default function PublicProfilePage() {
         const blocks = unwrapList(blocksRes);
         const established = unwrapList(matchesRes);
         const blocked = blocks.some((b: any) => Number(b.blocked_id) === profile.id);
-        const matched = !blocked && established.some(
+        const matchedEntry = blocked ? undefined : established.find(
           (m: any) => Number(m.other_user?.id) === profile.id && m.relationship_type !== 'friend'
         );
+        const matched = Boolean(matchedEntry);
         setIsMatched(matched);
+        setMatchedMatchId(matchedEntry ? Number(matchedEntry.id) : null);
+        if (matchedEntry) {
+          // Real tier counts from the match tier endpoint; on failure the
+          // gate falls back to MATCHED (they ARE matched — never DISCOVERY).
+          api.get(`/matches/${matchedEntry.id}/tier`)
+            .then((tierRes: any) => {
+              if (cancelled) return;
+              const t = (tierRes as any)?.data ?? tierRes;
+              if (t && typeof t.messages_exchanged === 'number') {
+                setTierCounts({
+                  messages: t.messages_exchanged,
+                  days: t.days_connected || 0,
+                  met: Boolean(t.has_met_in_person),
+                });
+              }
+            })
+            .catch(() => {});
+        }
         if (blocked) {
           setFriendStatus('blocked');
         } else if (friends.some((f: any) => Number(f.id) === profile.id)) {
@@ -292,7 +318,7 @@ export default function PublicProfilePage() {
 											{p.display_name || 'Anonymous'}, {p.age || '??'}
 											<PresenceIndicator userId={String(profile.id)} />
 										</h1>
-										{compatibility && (
+										{compatibility && typeof compatibility.score === 'number' && (
 											<div className="flex items-center gap-1 bg-purple-500/30 backdrop-blur-md px-2 py-1 rounded-lg text-xs font-bold text-purple-200 border border-purple-400/30">
 												<Sparkles size={12} className="text-purple-300" />
 												{compatibility.score}% Match
@@ -494,7 +520,19 @@ export default function PublicProfilePage() {
                   isUnlocked: ph.is_unlocked,
                   unlockPrice: ph.unlock_price
                 })) || []}
-                currentTier={RelationshipTier.DISCOVERY}
+                currentTier={
+                  // F5: the gate tier reflects the actual relationship —
+                  // computed from the match's real message/day counts when
+                  // matched, MATCHED as the floor for a match whose counts
+                  // failed to load, DISCOVERY only when there is no match.
+                  isMatched
+                    ? tierCounts
+                      ? calculateRelationshipTier(true, tierCounts.messages, tierCounts.days, tierCounts.met)
+                      : RelationshipTier.MATCHED
+                    : RelationshipTier.DISCOVERY
+                }
+                messagesExchanged={tierCounts?.messages || 0}
+                daysConnected={tierCounts?.days || 0}
                 onTokenUnlock={handleTokenUnlock}
               />
             </div>
@@ -506,7 +544,10 @@ export default function PublicProfilePage() {
 
             {/* Actions */}
             <TooltipProvider delayDuration={200}>
-              {!actionPerformed && friendStatus !== 'blocked' ? (
+              {/* F7: Pass/Like must not reappear on an already-matched profile
+                  after a reload — the pair is matched; the actions below
+                  (Message etc.) are the live affordances. */}
+              {!actionPerformed && !isMatched && friendStatus !== 'blocked' ? (
                 <div className="flex flex-col items-center gap-4">
                   <div className="flex gap-4 justify-center flex-wrap">
                     <Tooltip>
@@ -550,6 +591,10 @@ export default function PublicProfilePage() {
               ) : actionPerformed ? (
                 <div className="text-center text-muted-foreground italic">
                   You have already acted on this profile.
+                </div>
+              ) : isMatched ? (
+                <div className="text-center text-muted-foreground italic">
+                  You&apos;re matched — say hello below.
                 </div>
               ) : null}
 

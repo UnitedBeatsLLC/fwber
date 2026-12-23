@@ -124,12 +124,25 @@ router.post('/webhook', async (req: any, res) => {
       } else {
         // Generic token checkout. NOTE: flat 100 regardless of amount —
         // flagged for Robert's product call (HANDOFF v2.3.100); unchanged.
+        // F6: this credit previously wrote NO ledger row anywhere, so the
+        // buyer's wallet history could never sum to their balance.
         await prisma.users.update({
           where: { id: uid },
           data: {
             token_balance: { increment: 100 }
           }
         });
+        try {
+          await prisma.wallet_transactions.create({
+            data: {
+              user_id: uid,
+              amount: 100,
+              type: 'purchase',
+              description: 'Token purchase (Stripe checkout)',
+              created_at: new Date(),
+            },
+          });
+        } catch { /* ledger write must never fail the webhook ack */ }
       }
       break;
     }

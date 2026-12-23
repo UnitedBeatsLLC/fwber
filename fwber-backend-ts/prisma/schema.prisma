@@ -491,7 +491,7 @@ model events {
   token_cost         Decimal?            @db.Decimal(10, 2)
   created_by_user_id BigInt              @db.UnsignedBigInt
   status             events_status       @default(upcoming)
-  created_at         DateTime?           @db.Timestamp(0)
+  created_at         DateTime?           @default(now()) @db.Timestamp(0)
   updated_at         DateTime?           @db.Timestamp(0)
   event_attendees    event_attendees[]
   event_invitations  event_invitations[]
@@ -788,7 +788,7 @@ model group_posts {
   group_id   BigInt    @db.UnsignedBigInt
   user_id    BigInt    @db.UnsignedBigInt
   content    String    @db.Text
-  created_at DateTime? @db.Timestamp(0)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
   updated_at DateTime? @db.Timestamp(0)
   groups     groups    @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "group_posts_group_id_foreign")
   users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "group_posts_user_id_foreign")
@@ -807,7 +807,7 @@ model groups {
   created_by_user_id                             BigInt?                   @db.UnsignedBigInt
   member_count                                   Int                       @default(0)
   is_active                                      Boolean                   @default(true)
-  created_at                                     DateTime?                 @db.Timestamp(0)
+  created_at                                     DateTime?                 @default(now()) @db.Timestamp(0)
   updated_at                                     DateTime?                 @db.Timestamp(0)
   group_matches_group_matches_group_id_1Togroups group_matches[]           @relation("group_matches_group_id_1Togroups")
   group_matches_group_matches_group_id_2Togroups group_matches[]           @relation("group_matches_group_id_2Togroups")
@@ -972,7 +972,7 @@ model matches {
   status                        matches_status      @default(pending)
   is_active                     Boolean             @default(true)
   last_message_at               DateTime?           @db.Timestamp(0)
-  created_at                    DateTime?           @db.Timestamp(0)
+  created_at                    DateTime?           @default(now()) @db.Timestamp(0)
   updated_at                    DateTime?           @db.Timestamp(0)
   date_feedback                 date_feedback[]
   users_matches_user1_idTousers users               @relation("matches_user1_idTousers", fields: [user1_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "matches_user1_id_foreign")
@@ -1041,6 +1041,19 @@ model merchant_profiles {
   @@index([category], map: "merchant_profiles_category_index")
 }
 
+model message_reactions {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  message_id BigInt   @db.UnsignedBigInt
+  user_id    BigInt   @db.UnsignedBigInt
+  emoji      String   @db.VarChar(16)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  messages   messages @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "message_reactions_message_id_foreign")
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "message_reactions_user_id_foreign")
+
+  @@unique([message_id, user_id, emoji], map: "message_reactions_unique")
+  @@index([message_id], map: "message_reactions_message_id_index")
+}
+
 model messages {
   id                                BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
   uuid                              String?               @unique(map: "messages_uuid_unique") @db.Char(36)
@@ -1061,11 +1074,12 @@ model messages {
   deleted_at                        DateTime?             @db.Timestamp(0)
   sent_at                           DateTime              @db.Timestamp(0)
   read_at                           DateTime?             @db.Timestamp(0)
-  created_at                        DateTime?             @db.Timestamp(0)
+  created_at                        DateTime?             @default(now()) @db.Timestamp(0)
   updated_at                        DateTime?             @db.Timestamp(0)
   users_messages_receiver_idTousers users                 @relation("messages_receiver_idTousers", fields: [receiver_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "messages_receiver_id_foreign")
   users_messages_sender_idTousers   users                 @relation("messages_sender_idTousers", fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "messages_sender_id_foreign")
   reports                           reports[]
+  message_reactions                 message_reactions[]
 
   @@index([receiver_id, sender_id, created_at], map: "idx_msgs_conversation")
   @@index([created_at], map: "idx_msgs_created")
@@ -1125,7 +1139,7 @@ model notifications {
   title      String    @db.VarChar(255)
   body       String    @db.Text
   read_at    DateTime? @db.Timestamp(0)
-  created_at DateTime? @db.Timestamp(0)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
   updated_at DateTime? @db.Timestamp(0)
   users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "notifications_user_id_foreign")
 
@@ -1784,7 +1798,7 @@ model user_gifts {
   gift_id                             BigInt    @db.UnsignedBigInt
   message                             String?   @db.Text
   cost_at_time                        Int
-  created_at                          DateTime? @db.Timestamp(0)
+  created_at                          DateTime? @default(now()) @db.Timestamp(0)
   updated_at                          DateTime? @db.Timestamp(0)
   gifts                               gifts     @relation(fields: [gift_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_gifts_gift_id_foreign")
   users_user_gifts_receiver_idTousers users     @relation("user_gifts_receiver_idTousers", fields: [receiver_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_gifts_receiver_id_foreign")
@@ -2001,7 +2015,7 @@ model users {
   last_active_at                                                       DateTime?                              @db.Timestamp(0)
   last_seen_at                                                         DateTime?                              @db.Timestamp(0)
   interests                                                            String?                                @db.Text
-  created_at                                                           DateTime?                              @db.Timestamp(0)
+  created_at                                                           DateTime?                              @default(now()) @db.Timestamp(0)
   updated_at                                                           DateTime?                              @db.Timestamp(0)
   tier                                                                 users_tier                             @default(free)
   tier_expires_at                                                      DateTime?                              @db.Timestamp(0)
@@ -2019,6 +2033,7 @@ model users {
   chatroom_members                                                     chatroom_members[]
   chatroom_message_mentions                                            chatroom_message_mentions[]
   chatroom_message_reactions                                           chatroom_message_reactions[]
+  message_reactions                                                    message_reactions[]
   chatroom_messages                                                    chatroom_messages[]
   chatrooms                                                            chatrooms[]
   clickstream_events                                                   clickstream_events[]
@@ -2252,7 +2267,7 @@ model wallet_transactions {
   amount      Decimal   @db.Decimal(10, 2)
   type        String    @db.VarChar(255)
   description String    @db.VarChar(255)
-  created_at  DateTime? @db.Timestamp(0)
+  created_at  DateTime? @default(now()) @db.Timestamp(0)
   updated_at  DateTime? @db.Timestamp(0)
   users       users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "wallet_transactions_user_id_foreign")
 

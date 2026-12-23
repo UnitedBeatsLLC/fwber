@@ -356,7 +356,10 @@ export function usePusherLogic(options: { autoConnect?: boolean } = {}) {
           message_type: msg.message_type,
           media_url: msg.media_url,
           media_duration: msg.media_duration,
-          is_encrypted: false
+          is_encrypted: false,
+          // F4: carry reactions through — this mapping used to drop them,
+          // so even stored reactions never reached the badge render.
+          reactions: Array.isArray(msg.reactions) ? msg.reactions : []
         };
       }));
 

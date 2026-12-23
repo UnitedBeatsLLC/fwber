@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import prisma from '../lib/prisma.js';
 import { checkAndUnlockAchievements } from '../lib/achievements.js';
+import { createNotification } from './notifications.js';
 
 const router = Router();
 
@@ -172,7 +173,12 @@ router.post('/send', authenticate, async (req: any, res) => {
       return res.status(400).json({ error: 'Insufficient token balance' });
     }
 
-    // Transactional send
+    // Transactional send. F6: the balance mutations MUST write
+    // wallet_transactions rows in the same transaction — this flow used to
+    // move tokens invisibly, which is exactly why a user's ledger summed to
+    // 165 while their balance read 164 (the −5/+4 gift pair was missing).
+    // F2: user_gifts.created_at is set explicitly (no DB default existed).
+    const receiverCredit = Math.floor(gift.cost * 0.8); // Recipient gets 80% value
     const [userGift] = await prisma.$transaction([
       prisma.user_gifts.create({
         data: {
@@ -181,6 +187,7 @@ router.post('/send', authenticate, async (req: any, res) => {
           gift_id: gift.id,
           message: message || '',
           cost_at_time: gift.cost,
+          created_at: new Date(),
         }
       }),
       prisma.users.update({
@@ -189,9 +196,34 @@ router.post('/send', authenticate, async (req: any, res) => {
       }),
       prisma.users.update({
         where: { id: receiverId },
-        data: { token_balance: { increment: Math.floor(gift.cost * 0.8) } } // Recipient gets 80% value
+        data: { token_balance: { increment: receiverCredit } }
+      }),
+      prisma.wallet_transactions.create({
+        data: {
+          user_id: senderId,
+          amount: -gift.cost,
+          type: 'gift',
+          description: `Sent gift: ${gift.name}`,
+          created_at: new Date(),
+        }
+      }),
+      prisma.wallet_transactions.create({
+        data: {
+          user_id: receiverId,
+          amount: receiverCredit,
+          type: 'gift',
+          description: `Received gift: ${gift.name}`,
+          created_at: new Date(),
+        }
       })
     ]);
+
+    // F1: a received gift previously produced NO notification — wire it into
+    // the same createNotification pattern matches/friends already use.
+    const senderName = (await prisma.users.findUnique({
+      where: { id: senderId }, select: { name: true },
+    }).catch(() => null))?.name || 'Someone';
+    await createNotification(receiverId, '🎁 New Gift Received!', `${senderName} sent you a ${gift.name}`).catch(() => {});
 
     // Check achievements (first gift, gift milestones)
     checkAndUnlockAchievements(senderId).catch(() => {});

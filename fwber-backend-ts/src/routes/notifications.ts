@@ -243,6 +243,12 @@ export async function createNotification(userId: bigint, title: string, body: st
         user_id: userId,
         title,
         body,
+        // F2: notifications.created_at has no DB default and this writer
+        // omitted it, so every notification written here carried a NULL
+        // timestamp and rendered as 1/1/1970 / "Invalid Date". The schema
+        // now also carries @default(now()); setting it explicitly keeps the
+        // writer correct regardless of client generation state.
+        created_at: new Date(),
       },
     });
   } catch (error: any) {

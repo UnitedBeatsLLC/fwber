@@ -4,6 +4,7 @@ import { PublicKey, Transaction } from '@solana/web3.js';
 import { getAssociatedTokenAddress, createTransferInstruction } from '@solana/spl-token';
 import dynamic from 'next/dynamic';
 import { useWallet as useInternalWallet } from '@/lib/hooks/useWallet';
+import { formatDateOnly } from '@/lib/format-date';
 import { useState } from 'react';
 import { api } from '@/lib/api/client';
 import { Loader2, ArrowDownCircle, ArrowUpCircle, Send, Key, Copy } from 'lucide-react';
@@ -21,7 +22,7 @@ const WalletMultiButton = dynamic(
 export default function WalletDashboard() {
     const { connection } = useConnection();
     const { publicKey, sendTransaction } = useSolanaWallet();
-    const { data: internalWallet, refresh } = useInternalWallet();
+    const { data: internalWallet, loading: walletLoading, refresh } = useInternalWallet();
 
     const [withdrawAmount, setWithdrawAmount] = useState('');
     const [depositAmount, setDepositAmount] = useState('');
@@ -138,7 +139,11 @@ export default function WalletDashboard() {
                             <div>
                                 <h3 className="text-sm font-medium text-purple-800 dark:text-purple-300">Internal Balance ($FWB)</h3>
                                 <p className="text-3xl font-bold text-purple-600 dark:text-purple-400">
-                                    {internalWallet?.balance || '0.00'} FWB
+                                    {/* F6: never paint a fake 0.00 while the wallet
+                                        fetch is in flight — that false zero (with
+                                        "No transactions yet") was read as a real
+                                        balance during validation. */}
+                                    {internalWallet ? <>{internalWallet.balance || '0.00'} FWB</> : walletLoading ? 'Loading…' : '—'}
                                 </p>
                                 <p className="text-xs text-muted-foreground mt-1">Use for instant tips and boosts.</p>
                             </div>
@@ -234,7 +239,9 @@ export default function WalletDashboard() {
                     <div className="space-y-4">
                         <h3 className="font-medium">Transaction History</h3>
                         <div className="space-y-2">
-                            {internalWallet?.transactions?.length ? (
+                            {walletLoading && !internalWallet ? (
+                                <p className="text-muted-foreground text-sm">Loading transactions…</p>
+                            ) : internalWallet?.transactions?.length ? (
                                 internalWallet.transactions.map((tx: any) => (
                                     <div key={tx.id} className="flex justify-between items-center p-3 border rounded dark:border-border text-sm bg-muted dark:dark:bg-background/50">
                                         <div>
@@ -242,7 +249,7 @@ export default function WalletDashboard() {
                                             {tx.metadata?.message && (
                                                 <p className="text-xs text-muted-foreground italic">&quot;{tx.metadata.message}&quot;</p>
                                             )}
-                                            <p className="text-muted-foreground text-xs">{new Date(tx.created_at).toLocaleDateString()}</p>
+                                            <p className="text-muted-foreground text-xs">{formatDateOnly(tx.created_at)}</p>
                                         </div>
                                         <span className={`font-bold ${parseFloat(tx.amount) > 0 ? 'text-green-600' : 'text-red-600'}`}>
                                             {parseFloat(tx.amount) > 0 ? '+' : ''}{tx.amount} FWB

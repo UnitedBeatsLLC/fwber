@@ -4,6 +4,13 @@ import { useState, useEffect } from 'react'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import AppHeader from '@/components/AppHeader'
 import { apiClient } from '@/lib/api/client'
+import {
+  normalizeReceivedGift,
+  normalizeSentGift,
+  unwrapGiftList,
+  type GiftRecord,
+} from '@/lib/gifts'
+import { formatRelativeDay } from '@/lib/format-date'
 import { 
   Gift, Heart, Sparkles, ArrowLeft, Send, Inbox,
   RefreshCw, Star, Crown, Coffee, Flower2, Diamond,
@@ -16,22 +23,6 @@ interface GiftType {
   name: string
   icon: string
   token_cost: number
-}
-
-interface GiftRecord {
-  id: number
-  gift_type: string
-  gift_name: string
-  token_cost: number
-  message: string | null
-  sender_id: number
-  sender_name: string
-  sender_avatar?: string
-  recipient_id: number
-  recipient_name: string
-  recipient_avatar?: string
-  created_at: string
-  animation_played?: boolean
 }
 
 interface GiftsResponse {
@@ -83,13 +74,17 @@ function GiftHistoryPageContent() {
   const fetchGifts = async () => {
     setLoading(true)
     try {
+      // F1: both lists come from the history endpoints (bare arrays). The
+      // old code read /gifts — the available-gifts CATALOG — as the sent
+      // list, which is why Sent showed the catalog size, token totals were
+      // NaN, and rendering crashed on gift_type.
       const [receivedRes, sentRes] = await Promise.all([
-        apiClient.get<{ data: GiftRecord[] }>('/gifts/received').catch(() => ({ data: { data: [] } })),
-        apiClient.get<{ data: GiftRecord[] }>('/gifts').catch(() => ({ data: { data: [] } })),
+        apiClient.get<unknown>('/gifts/received').catch(() => ({ data: [] })),
+        apiClient.get<unknown>('/gifts/sent').catch(() => ({ data: [] })),
       ])
 
-      setReceivedGifts(receivedRes.data.data || [])
-      setSentGifts(sentRes.data.data || [])
+      setReceivedGifts(unwrapGiftList(receivedRes.data).map(normalizeReceivedGift))
+      setSentGifts(unwrapGiftList(sentRes.data).map(normalizeSentGift))
     } catch (error) {
       console.error('Failed to fetch gifts:', error)
     } finally {
@@ -102,34 +97,19 @@ function GiftHistoryPageContent() {
     setTimeout(() => setPlayingAnimation(null), 2000)
   }
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
-    const now = new Date()
-    const diffMs = now.getTime() - date.getTime()
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-
-    if (diffDays === 0) {
-      return 'Today'
-    } else if (diffDays === 1) {
-      return 'Yesterday'
-    } else if (diffDays < 7) {
-      return `${diffDays} days ago`
-    } else {
-      return date.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-      })
-    }
-  }
+  // F2: delegate to the shared null-safe formatter — a missing timestamp
+  // renders nothing instead of "Invalid Date".
+  const formatDate = (dateString: string) => formatRelativeDay(dateString)
 
   const getGiftIcon = (giftType: string) => {
-    const normalizedType = giftType.toLowerCase()
+    // F1: never call toLowerCase on a possibly-undefined type — that was
+    // the Sent-tab crash. Normalizers guarantee a string; stay defensive.
+    const normalizedType = (giftType || 'default').toLowerCase()
     return giftIcons[normalizedType] || giftIcons['default']
   }
 
   const getGiftColor = (giftType: string) => {
-    const normalizedType = giftType.toLowerCase()
+    const normalizedType = (giftType || 'default').toLowerCase()
     return giftColors[normalizedType] || giftColors['default']
   }
 

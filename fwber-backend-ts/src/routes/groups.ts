@@ -165,7 +165,18 @@ router.get('/:id', authenticate, async (req: any, res) => {
       include: {
         users: { select: { id: true, name: true } },
         group_members: {
-          select: { user_id: true, role: true },
+          // F2: members must carry the user's identity — the detail page
+          // renders member.user.name and fell back to "User" for everyone
+          // when the payload was only {user_id, role}.
+          include: {
+            users: {
+              select: {
+                id: true,
+                name: true,
+                user_profiles: { select: { display_name: true, avatar_url: true }, take: 1 },
+              },
+            },
+          },
         },
       },
     });
@@ -186,8 +197,18 @@ router.get('/:id', authenticate, async (req: any, res) => {
       user_role: myMembership?.role || null,
       is_member: !!myMembership,
       members: group.group_members.map((m: any) => ({
+        id: Number(m.user_id),
+        group_id: Number(group.id),
         user_id: Number(m.user_id),
         role: m.role,
+        joined_at: (m as any).joined_at?.toISOString?.() || (m as any).created_at?.toISOString?.() || null,
+        user: m.users
+          ? {
+              id: Number(m.users.id),
+              name: m.users.user_profiles?.[0]?.display_name || m.users.name || 'User',
+              avatar_url: m.users.user_profiles?.[0]?.avatar_url || null,
+            }
+          : undefined,
       })),
     });
   } catch (err: any) {
@@ -254,16 +275,26 @@ router.get('/:groupId/posts', authenticate, async (req: any, res) => {
       orderBy: { created_at: 'desc' },
       take: 50,
     });
-    res.json(posts.map((p: any) => ({
-      id: Number(p.id),
-      content: p.content,
-      author: {
+    res.json(posts.map((p: any) => {
+      // F2: the frontend contract is post.user.{name,avatar_url} — the
+      // payload used to expose the author only as `author`, so every post
+      // rendered "Unknown User". Emit both keys (same object), plus the
+      // user_id/group_id the contract carries.
+      const author = {
         id: Number(p.users?.id),
         name: p.users?.user_profiles?.[0]?.display_name || p.users?.name || 'Unknown',
         avatar_url: p.users?.user_profiles?.[0]?.avatar_url || null,
-      },
-      created_at: p.created_at?.toISOString(),
-    })));
+      };
+      return {
+        id: Number(p.id),
+        group_id: Number(p.group_id),
+        user_id: Number(p.user_id),
+        content: p.content,
+        author,
+        user: author,
+        created_at: p.created_at?.toISOString() || null,
+      };
+    }));
   } catch (err: any) {
     console.error('[GET /groups/:id/posts]', err.message);
     res.json([]);
@@ -278,13 +309,20 @@ router.post('/:groupId/posts', authenticate, async (req: any, res) => {
         group_id: BigInt(req.params.groupId),
         user_id: BigInt(req.user.id),
         content: req.body?.content || '',
+        // F2: group_posts.created_at had no DB default and this writer
+        // omitted it — posts were born with NULL timestamps ("Invalid Date").
+        created_at: new Date(),
       },
     });
+    const author = { id: Number(req.user.id), name: req.user.name };
     res.json({
       id: Number(post.id),
+      group_id: Number(post.group_id),
+      user_id: Number(post.user_id),
       content: post.content,
-      author: { id: req.user.id, name: req.user.name },
-      created_at: post.created_at?.toISOString(),
+      author,
+      user: author,
+      created_at: post.created_at?.toISOString() || null,
     });
   } catch (err: any) {
     console.error('[POST /groups/:id/posts]', err.message);
