@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.156 "Validation fix train: gifts, dates, one compatibility score, E2EE sender decrypt, avatar URLs, wallet ledger"
+## Current Version: 2.3.157 "Fix train 2: thread history restored, canonical council balance, residuals"
 
 **Last Updated:** 2026-12-10
 
