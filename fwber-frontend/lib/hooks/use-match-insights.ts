@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 
 export interface MatchInsightsData {
-  total_score: number;
+  total_score: number | null;
+  /** True when the viewer is looking at their own profile (canonical score is null). */
+  is_self?: boolean;
   breakdown: {
     base: number;
     preferences: number;

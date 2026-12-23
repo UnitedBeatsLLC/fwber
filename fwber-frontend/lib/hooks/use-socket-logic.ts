@@ -3,6 +3,8 @@ import { io, Socket } from 'socket.io-client';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { logWebSocket } from '@/lib/logger';
+import { mapHistoryMessage, mergeChatMessages } from '@/lib/chat-history';
+import { looksLikeCiphertext } from '@/lib/message-preview';
 
 import type {
   ChatMessage,
@@ -76,6 +78,7 @@ function attachListeners(socket: Socket, userId: string | undefined) {
       content: data.content,
       timestamp: data.createdAt,
       status: 'delivered',
+      is_encrypted: Boolean(data.is_encrypted) || looksLikeCiphertext(data.content),
     };
     _chatMessages.push(newMessage);
     const snapshot = [..._chatMessages];
@@ -229,6 +232,11 @@ export function useSocketLogic(options: { autoConnect?: boolean } = {}) {
       _socket.emit('send_message', {
         receiverId: parseInt(receiverId),
         content,
+        // R1: the socket send path never told the server the payload was
+        // ciphertext, so stored rows claimed is_encrypted=false. The
+        // envelope shape is the witness the client has; the server now
+        // persists it (history + previews read the flag).
+        is_encrypted: looksLikeCiphertext(content),
       });
 
       // Optimistic update
@@ -239,12 +247,35 @@ export function useSocketLogic(options: { autoConnect?: boolean } = {}) {
         content,
         timestamp: new Date().toISOString(),
         status: 'sending',
+        is_encrypted: looksLikeCiphertext(content),
       };
       _chatMessages.push(optimisticMsg);
       const snapshot = [..._chatMessages];
       _chatMessageSetters.forEach(s => s(snapshot));
     }
   }, [user?.id]);
+
+  // R1: load persisted history for a thread into the singleton store.
+  // This store is the thread view's ONLY source (live socket events +
+  // optimistic sends); without this load, a page reload emptied every
+  // thread ("No messages yet") even though GET /messages/:id returns the
+  // full history. Mapping/merging live in lib/chat-history (pinned).
+  const loadConversationHistory = useCallback(async (recipientId: string) => {
+    try {
+      const res: any = await api.get(`/messages/${recipientId}`);
+      const rows = res?.messages || res?.data || [];
+      const mapped = (Array.isArray(rows) ? rows : []).map(mapHistoryMessage);
+      const merged = mergeChatMessages(_chatMessages, mapped);
+      _chatMessages.length = 0;
+      _chatMessages.push(...merged);
+      const snapshot = [..._chatMessages];
+      _chatMessageSetters.forEach(s => s(snapshot));
+      return mapped;
+    } catch (err) {
+      console.error('Failed to load conversation history:', err);
+      return [];
+    }
+  }, []);
 
   const sendTypingIndicator = useCallback((receiverId: string) => {
     if (_socket) {
@@ -327,6 +358,7 @@ export function useSocketLogic(options: { autoConnect?: boolean } = {}) {
     typingIndicators,
     videoSignals,
     sendChatMessage,
+    loadConversationHistory,
     sendTypingIndicator,
     sendVideoSignal,
     joinEventRoom,

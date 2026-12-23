@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { apiClient } from '@/lib/api/client'
 
@@ -50,9 +50,24 @@ export function useWallet() {
     fetchWallet()
   }
 
+  // R2: depend on the token. This effect used to fire exactly once on
+  // mount; on a cold page load the auth context may not have restored
+  // the token yet, fetchWallet settled empty, and the wallet NEVER
+  // loaded for the life of the page (Council's "1 FWB" came from this
+  // race). Refetch when the token arrives; skip if we already have data
+  // for this token.
+  const fetchedForTokenRef = useRef<string | null>(null)
   useEffect(() => {
+    if (!token) {
+      // Anonymous: settle the spinner (no fetch — 401-avoidance).
+      setLoading(false)
+      return
+    }
+    if (fetchedForTokenRef.current === token) return
+    fetchedForTokenRef.current = token
     fetchWallet()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
 
   return { data, loading, error, updateAddress, refresh: fetchWallet }
 }

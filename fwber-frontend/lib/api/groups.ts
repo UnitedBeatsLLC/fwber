@@ -36,6 +36,8 @@ export interface Group {
   location_lng?: number;
   member_count: number;
   created_by_user_id: number;
+  /** R3a: creator display identity from the detail payload (name, not raw id). */
+  creator?: { id: number; name: string } | null;
   created_at: string;
   updated_at: string;
   chatroom_id?: number;

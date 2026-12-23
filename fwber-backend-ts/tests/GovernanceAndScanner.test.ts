@@ -198,6 +198,54 @@ describe('Community Council Governance Router (`/api/governance`)', () => {
     expect(currentHash).toBe(listRes.body.proposals[0].merkle_root);
   });
 
+  it('records a vote whose token_weight equals the voter DB token_balance (R2 pin)', async () => {
+    // WHY (fix train 2, R2): the Council page displayed "YOUR VOTING
+    // POWER 1 FWB" for an account whose wallet held 163 FWB. The server
+    // half of that contract is pinned here: the recorded vote weight is
+    // the voter's canonical DB balance (users.token_balance — the same
+    // truth GET /api/wallet serves), floored at 1 only for a genuinely
+    // empty wallet. The fixture balance is 163, matching the QA account
+    // from the re-verification.
+    const proposal = {
+      id: 5n,
+      creator_id: 42n,
+      title: 'Fixture Proposal',
+      description: 'Fixture',
+      category: 'policy',
+      options: ['Yes', 'No'],
+      min_tokens_required: 0,
+      starts_at: new Date(Date.now() - 86400_000),
+      expires_at: new Date(Date.now() + 5 * 86400_000),
+      status: 'active',
+      governance_votes: [],
+    };
+    mockPrisma.users.findUnique.mockImplementation(async ({ where }: any) => ({
+      id: where?.id ?? 42n,
+      email: 'member@fwber.online',
+      role: 'user',
+      is_moderator: false,
+      token_balance: 163,
+      user_profiles: null,
+    }));
+    mockPrisma.governance_proposals.findUnique.mockResolvedValue(proposal);
+    mockPrisma.governance_votes.findFirst.mockResolvedValue(null);
+    mockPrisma.governance_votes.create.mockImplementation(async ({ data }: any) => ({
+      id: 99n,
+      ...data,
+    }));
+
+    const res = await request(app)
+      .post('/api/governance/proposals/5/vote')
+      .set('Authorization', makeAuthHeader(42))
+      .send({ option_index: 0 });
+
+    expect(res.status).toBe(200);
+    expect(mockPrisma.governance_votes.create).toHaveBeenCalled();
+    const created = mockPrisma.governance_votes.create.mock.calls[0][0] as any;
+    expect(Number(created.data.token_weight)).toBe(163);
+    expect(Number(res.body.vote.token_weight)).toBe(163);
+  });
+
   it('creates a moderation appeal and linked 7-day Council proposal', async () => {
     mockPrisma.governance_appeals.findFirst.mockResolvedValue(null);
     mockPrisma.governance_proposals.create.mockResolvedValue({

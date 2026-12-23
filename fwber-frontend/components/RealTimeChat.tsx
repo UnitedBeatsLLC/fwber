@@ -243,10 +243,17 @@ export default function RealTimeChat({
 	useEffect(() => {
 		if (recipientId && user?.id) {
 			setLoadingHistory(true);
+			// R1: actually LOAD the persisted history into the thread store.
+			// This effect used to fetch the same endpoint and keep only
+			// `atmosphere`, discarding every message — after a page reload
+			// the (socket-only) store was empty and the thread rendered
+			// "No messages yet" over a full server-side history.
+			loadConversationHistory(recipientId)
+				.catch(() => {})
+				.finally(() => setLoadingHistory(false));
 			api.get(`/messages/${recipientId}`).then((res: any) => {
 				if (res.atmosphere) setAtmosphere(res.atmosphere);
-				setLoadingHistory(false);
-			}).catch(() => setLoadingHistory(false));
+			}).catch(() => {});
 		}
 	}, [recipientId, user?.id]);
 

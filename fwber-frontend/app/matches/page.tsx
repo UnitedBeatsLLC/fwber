@@ -263,6 +263,20 @@ function MatchesPageContent() {
 											{currentMatch.is_verified && !isConfessional && (
 												<span className="text-blue-400 text-sm">✓</span>
 											)}
+											{/* R3d: the canonical pair compatibility figure
+											    (CompatibilityService via the deck payload).
+											    It was never rendered on the deck card at
+											    all — only the separately-labeled scene-
+											    overlap % existed, behind a parity gate —
+											    so the deck showed no pair figure while
+											    profile/insights/established all agreed
+											    (99 for the QA pair). One UI: ungated. */}
+											{!isConfessional &&
+												typeof currentMatch.compatibilityScore === "number" && (
+													<span className="ml-2 rounded-full bg-purple-500/25 border border-purple-300/40 px-2 py-0.5 text-xs font-bold text-purple-100 align-middle">
+														{Math.round(currentMatch.compatibilityScore)}% Match
+													</span>
+												)}
 										</h2>
 										<div className="flex items-center gap-1 dark:text-foreground mb-2">
 											<MapPin className="h-4 w-4" />

@@ -200,3 +200,78 @@ describe('Messages Routes', () => {
     });
   });
 });
+
+describe('GET /api/messages/:id — thread history (R1 fixture, fix train 2)', () => {
+  // WHY: after the F4 train the thread view rendered "No messages yet"
+  // after reload. The REST half of that path is pinned here: for EACH
+  // participant, the history payload must carry the full thread —
+  // encrypted messages in both directions (with their stored flags) and
+  // reactions serialized with the reactor's name. Fixture mirrors the
+  // QA Duo thread (plaintext one way, ciphertext both ways, a ❤️ on the
+  // middle message). Prisma returns newest-first; the handler reverses
+  // to chronological.
+  const CIPHERTEXT = JSON.stringify({ iv: [5, 138, 164], data: [113, 47, 101] });
+  const t = (iso: string) => new Date(iso);
+  const rowsDesc = [
+    {
+      id: 227n, uuid: null, sender_id: 42n, receiver_id: 77n,
+      content: CIPHERTEXT, is_encrypted: true, media_url: null, media_type: null,
+      media_duration: null, message_type: 'text', is_read: false, is_deleted: false,
+      deleted_at: null, sent_at: t('2026-12-23T22:28:43.000Z'), read_at: null,
+      created_at: t('2026-12-23T22:28:43.000Z'), message_reactions: [],
+    },
+    {
+      id: 225n, uuid: null, sender_id: 77n, receiver_id: 42n,
+      content: CIPHERTEXT, is_encrypted: false, media_url: null, media_type: null,
+      media_duration: null, message_type: 'text', is_read: true, is_deleted: false,
+      deleted_at: null, sent_at: t('2026-12-23T21:33:00.000Z'), read_at: t('2026-12-23T21:35:00.000Z'),
+      created_at: t('2026-12-23T21:33:00.000Z'),
+      message_reactions: [
+        { emoji: '❤️', user_id: 77n, users: { name: 'QA Duo B' } },
+      ],
+    },
+    {
+      id: 224n, uuid: null, sender_id: 42n, receiver_id: 77n,
+      content: 'Hi B! This is QA Duo A — validation hello 👋', is_encrypted: false,
+      media_url: null, media_type: null, media_duration: null, message_type: 'text',
+      is_read: true, is_deleted: false, deleted_at: null,
+      sent_at: t('2026-12-23T21:31:00.000Z'), read_at: t('2026-12-23T21:32:00.000Z'),
+      created_at: t('2026-12-23T21:31:00.000Z'), message_reactions: [],
+    },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Fresh array per call: the handler reverses the result in place.
+    mockFindMany.mockImplementation(async () => [...rowsDesc] as any);
+    mockUpdateMany.mockResolvedValue({ count: 1 } as any);
+    mockProfileFindFirst.mockResolvedValue(null as any);
+  });
+
+  it.each([
+    ['sender side (42 viewing 77)', 42, '77'],
+    ['receiver side (77 viewing 42)', 77, '42'],
+  ])('returns the full thread to %s', async (_label, me, partner) => {
+    // Core handler only: the harness auth stub hard-seeds user 42, which
+    // would make the receiver-side case meaningless. Seed req.user here.
+    const handler = getCoreHandler('get', '/:id');
+    const res = makeRes();
+    await handler({ user: { id: me }, params: { id: partner }, query: {} }, res);
+
+    expect(res.statusCode).toBe(200);
+    const msgs = res.body.messages;
+    expect(msgs.map((m: any) => m.id)).toEqual([224, 225, 227]);
+    // Both directions present with their stored encryption flags.
+    expect(msgs[0]).toMatchObject({ sender_id: 42, receiver_id: 77, is_encrypted: false });
+    expect(msgs[1]).toMatchObject({ sender_id: 77, receiver_id: 42, is_encrypted: false });
+    expect(msgs[2]).toMatchObject({ sender_id: 42, receiver_id: 77, is_encrypted: true });
+    // The ❤️ reaction serializes with the reactor's display name.
+    expect(msgs[1].reactions).toEqual([
+      { emoji: '❤️', user_id: 77, user_name: 'QA Duo B' },
+    ]);
+    // The query must include reactions — without the include the
+    // serializer has nothing to attach and badges silently vanish.
+    const findManyArg = mockFindMany.mock.calls[0][0] as any;
+    expect(findManyArg.include?.message_reactions).toBeTruthy();
+  });
+});

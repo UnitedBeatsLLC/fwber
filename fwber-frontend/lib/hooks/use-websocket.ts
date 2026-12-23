@@ -19,6 +19,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     typingIndicators,
     videoSignals,
     sendChatMessage,
+    loadConversationHistory,
     sendTypingIndicator,
     sendVideoSignal,
     connect,
@@ -53,7 +54,10 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
       } catch { /* presence update is best-effort — WS reconnect handles retry */ }
     },
     sendNotification: async () => {},
-    loadConversationHistory: async () => {},
+    // R1: the real implementation from the socket logic — this was a
+    // no-op stub, so no caller could ever load persisted history into
+    // the thread store and threads emptied on every page reload.
+    loadConversationHistory,
     injectMissedMessages: (_messages?: any) => {},
     clearMessages: () => {},
     clearNotifications: () => {},

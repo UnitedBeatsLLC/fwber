@@ -41,6 +41,14 @@ export function MatchInsights({ matchId }: MatchInsightsProps) {
     return null; // Hide if error or no data
   }
 
+  // R3c: a self-pair has no compatibility score — the canonical scorer
+  // returns null and the endpoint flags is_self. The section used to
+  // render anyway on your own profile: a blank overall % over 0%
+  // sub-scores. Hide the whole section for self (and any null score).
+  if (data.is_self || data.total_score === null || data.total_score === undefined) {
+    return null;
+  }
+
   const getScoreColor = (score: number) => {
     if (score >= 80) return 'text-green-500';
     if (score >= 60) return 'text-blue-500';

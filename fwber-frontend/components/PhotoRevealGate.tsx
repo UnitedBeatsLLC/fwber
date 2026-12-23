@@ -92,7 +92,12 @@ export default function PhotoRevealGate({
       return 'Unlocked via Share!'
     }
     if (currentTier === RelationshipTier.DISCOVERY) {
-      return 'Match to unlock real photos'
+      // R3e (copy only — the tier RULE is audit item C2, a consent
+      // surface, untouched): the old copy claimed matching alone
+      // unlocks, but the real gate is match + message count (the
+      // MATCHED branch below states it). State the full rule wherever
+      // the lock is shown.
+      return 'Match and exchange messages to unlock real photos'
     }
     if (currentTier === RelationshipTier.MATCHED) {
       const messagesNeeded = Math.max(0, 10 - messagesExchanged)
