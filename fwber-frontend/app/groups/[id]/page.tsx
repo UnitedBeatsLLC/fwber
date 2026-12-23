@@ -139,7 +139,7 @@ export default function GroupDetailPage() {
                   <Users className="w-4 h-4 mr-1" />
                   {group.member_count} members
                 </span>
-                <span>Created by {group.created_by_user_id}</span>
+                <span>Created by {group.creator?.name || group.members?.find((m: any) => m.user_id === group.created_by_user_id)?.user?.name || 'Unknown'}</span>
               </div>
             </div>
           </div>

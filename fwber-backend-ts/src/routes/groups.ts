@@ -192,6 +192,12 @@ router.get('/:id', authenticate, async (req: any, res) => {
       privacy: group.privacy,
       member_count: group.member_count,
       created_by_user_id: Number(group.created_by_user_id),
+      // R3a: the detail header rendered "Created by {raw user id}" — the
+      // creator relation was already included in the query (users) but
+      // never emitted. Emit the same {id, name} shape members carry.
+      creator: group.users
+        ? { id: Number(group.users.id), name: group.users.name }
+        : null,
       created_at: group.created_at?.toISOString(),
       updated_at: group.updated_at?.toISOString(),
       user_role: myMembership?.role || null,

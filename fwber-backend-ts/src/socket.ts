@@ -86,7 +86,7 @@ export function setupSocketIO(httpServer: any) {
 
 
     // Handle real-time messaging
-    socket.on('send_message', async (data: { receiverId: number; content: string }) => {
+    socket.on('send_message', async (data: { receiverId: number; content: string; is_encrypted?: boolean }) => {
       if (!socket.user) return;
       try {
         const message = await prisma.messages.create({
@@ -94,7 +94,14 @@ export function setupSocketIO(httpServer: any) {
             sender_id: BigInt(socket.user.id),
             receiver_id: BigInt(data.receiverId),
             content: data.content,
+            // R1: persist the encryption flag the client reports. This
+            // path stored ciphertext with is_encrypted=false, so history
+            // rows lied about their content (previews and the history
+            // mapper key off the flag; envelope shape is only a
+            // fallback witness).
+            is_encrypted: Boolean(data.is_encrypted),
             sent_at: new Date(),
+            created_at: new Date(),
           },
         });
 
@@ -103,6 +110,7 @@ export function setupSocketIO(httpServer: any) {
           id: Number(message.id),
           senderId: socket.user.id,
           content: message.content,
+          is_encrypted: Boolean(data.is_encrypted),
           createdAt: message.created_at,
         });
 

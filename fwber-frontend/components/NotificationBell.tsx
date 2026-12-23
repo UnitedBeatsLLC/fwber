@@ -14,6 +14,7 @@ import {
   Calendar,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
+import { parseValidDate } from '@/lib/format-date'
 import { api } from '@/lib/api/client'
 import { PresenceIndicator } from '@/components/realtime/PresenceComponents'
 
@@ -173,8 +174,14 @@ export function NotificationBell({ className = '' }: NotificationBellProps) {
     }
   }
 
-  const formatTime = (timestamp: string): string => {
-    const date = new Date(timestamp)
+  const formatTime = (timestamp: string | null | undefined): string => {
+    // R3b: historical notifications exist with NULL timestamps (written
+    // before created_at had a DB default). `new Date(null)` is epoch 0,
+    // which rendered as "1/1/1970" in this dropdown — the F2 format-date
+    // pass covered the notifications PAGE but not the bell. A missing
+    // date renders as nothing, never as an invented epoch date.
+    const date = parseValidDate(timestamp)
+    if (!date) return ''
     const now = new Date()
     const diffMs = now.getTime() - date.getTime()
     const diffMins = Math.floor(diffMs / 60000)

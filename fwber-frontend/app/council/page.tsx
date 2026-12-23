@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { useWallet } from '@/lib/hooks/useWallet';
+import { resolveBalance } from '@/lib/wallet-balance';
 import { api } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -68,13 +69,17 @@ function CouncilHubInner() {
               : 'active';
 
     const { token, user } = useAuth();
-    // F6: voting power reads the SAME live wallet source as /wallet
-    // (GET /api/wallet), not the auth-context snapshot — the snapshot is
-    // frozen at login, which is how Council showed 164 FWB against a
-    // 104 FWB wallet during validation. The server still computes the
-    // recorded vote weight from the DB balance; this is display parity.
+    // F6/R2: voting power reads the SAME canonical balance as /wallet —
+    // the live GET /api/wallet payload first, the auth snapshot only as
+    // a loading fallback, via lib/wallet-balance (pinned). The F6 pass
+    // still floored the DISPLAY with Math.max(1, …): whenever the wallet
+    // fetch lost its race (useWallet's one-shot effect + a not-yet-
+    // restored token) the balance collapsed to 0 and the page announced
+    // a fabricated "1 FWB" for a 163 FWB account. The max(1,·) floor is
+    // the SERVER's recorded-weight rule, not a display value; when no
+    // source has loaded we render a placeholder instead of inventing 1.
     const { data: walletData } = useWallet();
-    const liveBalance = walletData ? Number(walletData.balance || 0) : Number(user?.token_balance || 0);
+    const liveBalance = resolveBalance(walletData, user);
     const { toast } = useToast();
     const [activeTab, setActiveTab] = useState<'active' | 'history' | 'appeals'>(initialTab);
     const [activeProposals, setActiveProposals] = useState<Proposal[]>([]);
@@ -129,7 +134,7 @@ function CouncilHubInner() {
                 `/governance/proposals/${proposalId}/vote`,
                 { option_index: optionIndex }
             );
-            const recordedWeight = res?.vote?.token_weight ?? Math.max(1, liveBalance);
+            const recordedWeight = res?.vote?.token_weight ?? liveBalance ?? 0;
             toast({
                 title: 'Vote Recorded & Hashed',
                 description: `Recorded ${recordedWeight} FWB voting weight (${res?.vote?.option_voted || 'Option selected'}).`,
@@ -236,7 +241,7 @@ function CouncilHubInner() {
                                                 Your Voting Power
                                             </p>
                                             <p className="text-lg font-black dark:text-foreground">
-                                                {Math.max(1, liveBalance)} FWB
+                                                {liveBalance === null ? '—' : `${liveBalance} FWB`}
                                             </p>
                                         </div>
                                     </div>
