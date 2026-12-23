@@ -25,11 +25,19 @@ import { jest } from '@jest/globals';
 const mockUpdateMany = jest.fn();
 const mockFindMany = jest.fn();
 const mockGenerateText = jest.fn();
+const mockProfileFindFirst = jest.fn();
 
 const mockPrisma = {
   messages: {
     updateMany: mockUpdateMany,
     findMany: mockFindMany,
+  },
+  // Release-tree harness completion for the R1 history pin (mirrors the
+  // main-line harness): the GET /:id handler's conversation-vibe lookup
+  // reads user_profiles; without the model the handler's catch swallows
+  // the TypeError and returns an empty thread.
+  user_profiles: {
+    findFirst: mockProfileFindFirst,
   },
 };
 
@@ -79,6 +87,22 @@ function getHandler(method: string, path: string): Handler {
           if (res.body !== null) return;
         }
       };
+    }
+  }
+  throw new Error(`Route ${method.toUpperCase()} ${path} not found`);
+}
+
+/**
+ * Return ONLY the core route handler (last in the stack), skipping
+ * middleware. Mirrors the main-line harness helper; the R1 history pin
+ * uses it so it can seed req.user itself (the auth stub hard-seeds 42).
+ */
+function getCoreHandler(method: string, path: string): Handler {
+  const stack = (messagesRouter as any).stack || [];
+  for (const layer of stack) {
+    if (layer.route && layer.route.path === path && layer.route.methods[method]) {
+      const handlers = layer.route.stack.map((s: any) => s.handle);
+      return handlers[handlers.length - 1];
     }
   }
   throw new Error(`Route ${method.toUpperCase()} ${path} not found`);
