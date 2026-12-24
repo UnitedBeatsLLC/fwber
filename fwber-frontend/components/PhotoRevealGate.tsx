@@ -17,19 +17,22 @@ interface Photo {
   unlockPrice?: number
 }
 
-// v2.3.159: SVG sources must bypass the Next image optimizer. The
-// optimizer passes SVGs through with `Content-Disposition: attachment`
-// (its security posture for scriptable images), and a browser will not
-// render an attachment-disposition response in an <img> — the img
-// errors, the onError handlers below hide it, and the cell renders
-// blank. That is why the owner's Photos grid did not paint the
-// generated (SVG) avatar even though the same URL loads fine directly.
-// The /photos gallery already bypasses the optimizer for .svg sources
-// for exactly this reason (app/photos/page.tsx); the gate's direct
-// photo branches do the same now. The blurred branch is deliberately
-// NOT changed — it renders through FaceReveal, so the visitor gate
-// (blur veil, progress, copy) stays byte-for-byte what it was.
-const isSvgPhotoUrl = (url: string) => /\.svg($|[?#])/i.test(url || '')
+// v2.3.161: gate photos load through the Next image optimizer —
+// the optimizer is NEVER bypassed for these URLs. v2.3.159 added an
+// SVG bypass on a Content-Disposition theory that is empirically
+// dead: the profile hero paints through the optimizer response
+// carrying that very header (Chromium ignores it for <img>). The
+// bypass made the browser load photo URLs DIRECTLY from
+// api.fwber.online, whose responses carry
+// `Cross-Origin-Resource-Policy: same-origin` (verified live on 200
+// and 304 responses, Dec 24 2026). A page on fwber.online is a
+// cross-origin embedder, so the browser blocks the body, fires the
+// img error event, and the onError handlers below hide the img —
+// a permanently blank cell. The optimizer fetches server-side (CORP
+// does not apply) and re-serves same-origin without that header,
+// which is why the hero and the FaceReveal blurred branch (both
+// plain optimizer loads) always painted. Full evidence:
+// mining/validation-microfix5-2026-12-24/report.md.
 
 interface PhotoRevealGateProps {
   photos: Photo[]
@@ -161,7 +164,6 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="AI generated photo"
               fill
-              unoptimized={isSvgPhotoUrl(photo.url)}
               className="object-cover"
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
@@ -176,7 +178,6 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="Private Photo"
               fill
-              unoptimized={isSvgPhotoUrl(photo.url)}
               className={`object-cover ${!(photo.isUnlocked || isOwner) ? 'blur-xl' : ''}`}
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
@@ -211,7 +212,6 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="Photo"
               fill
-              unoptimized={isSvgPhotoUrl(photo.url)}
               className="object-cover"
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />

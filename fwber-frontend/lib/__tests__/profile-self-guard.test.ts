@@ -100,36 +100,42 @@ test('PhotoRevealGate suppresses both gate banners for the owner', () => {
 })
 
 /**
- * v2.3.159 pins — the owner's grid photo must actually PAINT.
+ * v2.3.161 pins — the gate must load photos through the OPTIMIZER.
  *
- * Diagnosis (Dec 24, 2026): the Next image optimizer passes SVG
- * sources through with `Content-Disposition: attachment` (verified in
- * the live optimizer response headers for the QA avatar SVG), and a
- * browser will not render an attachment-disposition response in an
- * <img> — the img errors and the gate's onError handlers hide it,
- * leaving the owner's Photos cell blank even though the photo is in
- * the visible branch with the correct URL. The /photos gallery has
- * bypassed the optimizer for .svg sources all along
- * (app/photos/page.tsx); the gate's direct photo branches must do the
- * same. The blurred branch renders through FaceReveal and is NOT part
- * of this fix — the visitor gate (blur veil, progress, copy) stays
- * byte-for-byte what it was.
+ * This block REPLACES the v2.3.159 pins, whose diagnosis was wrong,
+ * and it exists so the record corrects itself where the next reader
+ * will look. The 159 theory (the optimizer serves SVGs with
+ * `Content-Disposition: attachment`, so browsers won't render them
+ * in an <img>) is empirically dead: the profile hero paints through
+ * that exact optimizer response, disposition header and all —
+ * Chromium ignores the header for <img> loads.
+ *
+ * Proven cause (Dec 24, 2026; full live header forensics in
+ * mining/validation-microfix5-2026-12-24/report.md): the 159 bypass
+ * (an `unoptimized` attribute on SVG sources) made the browser load
+ * photo URLs DIRECTLY from api.fwber.online. That API serves
+ * `Cross-Origin-Resource-Policy: same-origin` on its upload
+ * responses — verified live on the 200 AND on the 304. A page on
+ * fwber.online is a cross-origin embedder, so the browser blocks
+ * the response body from the <img>, fires the error event, and the
+ * gate's onError handlers set display:none: a permanently blank
+ * cell. The optimizer path fetches server-side (CORP does not
+ * apply to it) and re-serves same-origin with no CORP header —
+ * which is why the hero and the FaceReveal blurred branch, both
+ * plain optimizer loads, always painted. Before 159 the gate also
+ * loaded through the optimizer; the only defect then was the
+ * aspect-square geometry collapse (fixed in 160). The 159 bypass
+ * traded a dead theory for a live CORP block; 161 reverts it.
  */
-test('PhotoRevealGate bypasses the optimizer for SVG sources in its direct photo branches', () => {
-  assert.match(
-    gateSource,
-    /const isSvgPhotoUrl = \(url: string\) => \/\\\.svg\(\$\|\[\?#\]\)\/i\.test\(url \|\| ''\)/,
-  )
-  // Exactly the three direct <Image> branches (AI, private, visible
-  // real) carry the bypass — no more, no fewer.
-  const applications = gateSource.match(/unoptimized=\{isSvgPhotoUrl\(photo\.url\)\}/g) || []
-  assert.equal(applications.length, 3)
+test('PhotoRevealGate does NOT bypass the optimizer (no unoptimized attribute, no SVG helper)', () => {
+  assert.doesNotMatch(gateSource, /unoptimized=/)
+  assert.doesNotMatch(gateSource, /isSvgPhotoUrl/)
 })
 
-test('blurred branch still renders through FaceReveal, untouched by the SVG bypass', () => {
+test('blurred branch still renders through FaceReveal, untouched by the optimizer routing', () => {
   assert.match(gateSource, /<FaceReveal/)
   assert.match(gateSource, /revealProgress=\{/)
-  // FaceReveal itself gained no unoptimized handling in this fix.
+  // FaceReveal itself carries no unoptimized handling either.
   assert.doesNotMatch(faceRevealSource, /unoptimized/)
 })
 
