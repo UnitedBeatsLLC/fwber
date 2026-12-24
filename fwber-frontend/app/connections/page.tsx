@@ -42,6 +42,13 @@ const connectionSurfaces = [
     accent: 'from-violet-500 to-purple-500',
   },
   {
+    href: '/connections/units',
+    title: 'Relationship Units',
+    description: 'Couples, triads, quads and groups as real units — every member consents from their own account, and any member can pause or withdraw at any time.',
+    icon: Users,
+    accent: 'from-rose-500 to-pink-600',
+  },
+  {
     href: '/groups',
     title: 'Groups',
     description: 'Use groups as the bridge between community discovery and one-to-one relationship formation.',

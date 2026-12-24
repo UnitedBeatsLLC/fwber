@@ -2144,6 +2144,13 @@ model users {
   user_quests                                                          user_quests[]
   avatar_generation_jobs                                               avatar_generation_jobs[]
   avatar_consent_records                                               avatar_consent_records[]
+  relationship_units_created_byTousers                                 relationship_units[]                   @relation("relationship_units_created_byTousers")
+  relationship_unit_members_user_idTousers                             relationship_unit_members[]            @relation("relationship_unit_members_user_idTousers")
+  relationship_unit_invitations_inviteeTousers                         relationship_unit_invitations[]        @relation("relationship_unit_invitations_inviteeTousers")
+  relationship_unit_invitations_invited_byTousers                      relationship_unit_invitations[]        @relation("relationship_unit_invitations_invited_byTousers")
+  relationship_unit_invitation_decisions_memberTousers                 relationship_unit_invitation_decisions[] @relation("relationship_unit_invitation_decisions_memberTousers")
+  relationship_unit_consents_user_idTousers                            relationship_unit_consents[]           @relation("relationship_unit_consents_user_idTousers")
+  unit_member_boundaries_user_idTousers                                unit_member_boundaries[]               @relation("unit_member_boundaries_user_idTousers")
 
   // Revocation cutoff: tokens issued before this instant are rejected (logout).
   token_valid_after                                        DateTime?
@@ -2737,4 +2744,126 @@ model avatar_consent_records {
 
   @@index([user_id], map: "avatar_consent_records_user_id_index")
   @@index([job_id], map: "avatar_consent_records_job_id_index")
+}
+
+// ─── Multi-party relationship units — Stage 1 (design of record:
+// mining/multi-party-design-2026-12-23/report.md §3.2). A unit is made of
+// accounts, never instead of them: every member keeps their own account,
+// DOB-gate standing, and veto. Consent is data (relationship_unit_consents,
+// shape copied from avatar_consent_records); no state transition is valid
+// without the consent rows it requires (enforced in RelationshipUnitService).
+
+model relationship_units {
+  id                 BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  created_by_user_id BigInt    @db.UnsignedBigInt
+  unit_type          String    @default("couple") @db.VarChar(32)
+  display_name       String?   @db.VarChar(255)
+  bio                String?   @db.Text
+  avatar_photo_id    BigInt?   @db.UnsignedBigInt
+  status             String    @default("forming") @db.VarChar(32)
+  seeking_config     Json?
+  consent_version    Int       @default(1)
+  dissolved_at       DateTime? @db.Timestamp(0)
+  dissolve_reason    String?   @db.VarChar(64)
+  created_at         DateTime  @default(now()) @db.Timestamp(0)
+  updated_at         DateTime  @default(now()) @db.Timestamp(0)
+
+  users       users                          @relation("relationship_units_created_byTousers", fields: [created_by_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_units_created_by_foreign")
+  members     relationship_unit_members[]
+  invitations relationship_unit_invitations[]
+  consents    relationship_unit_consents[]
+  boundaries  unit_member_boundaries[]
+
+  @@index([created_by_user_id], map: "relationship_units_created_by_index")
+  @@index([status], map: "relationship_units_status_index")
+}
+
+model relationship_unit_members {
+  id                BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  unit_id           BigInt    @db.UnsignedBigInt
+  user_id           BigInt    @db.UnsignedBigInt
+  membership_state  String    @default("invited") @db.VarChar(32)
+  role              String    @default("member") @db.VarChar(32)
+  joined_at         DateTime? @db.Timestamp(0)
+  paused_at         DateTime? @db.Timestamp(0)
+  left_at           DateTime? @db.Timestamp(0)
+  consent_record_id BigInt?   @db.UnsignedBigInt
+  created_at        DateTime  @default(now()) @db.Timestamp(0)
+  updated_at        DateTime  @default(now()) @db.Timestamp(0)
+
+  unit  relationship_units @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_members_unit_id_foreign")
+  users users              @relation("relationship_unit_members_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_members_user_id_foreign")
+
+  @@unique([unit_id, user_id], map: "relationship_unit_members_unit_user_unique")
+  @@index([user_id], map: "relationship_unit_members_user_id_index")
+  @@index([unit_id], map: "relationship_unit_members_unit_id_index")
+}
+
+model relationship_unit_invitations {
+  id                 BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  unit_id            BigInt    @db.UnsignedBigInt
+  invitee_user_id    BigInt    @db.UnsignedBigInt
+  invited_by_user_id BigInt    @db.UnsignedBigInt
+  status             String    @default("pending") @db.VarChar(32)
+  created_at         DateTime  @default(now()) @db.Timestamp(0)
+  expires_at         DateTime? @db.Timestamp(0)
+  resolved_at        DateTime? @db.Timestamp(0)
+
+  unit       relationship_units                       @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_invitations_unit_id_foreign")
+  invitee    users                                    @relation("relationship_unit_invitations_inviteeTousers", fields: [invitee_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_invitations_invitee_foreign")
+  invited_by users                                    @relation("relationship_unit_invitations_invited_byTousers", fields: [invited_by_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_invitations_invited_by_foreign")
+  decisions  relationship_unit_invitation_decisions[]
+
+  @@index([unit_id], map: "relationship_unit_invitations_unit_id_index")
+  @@index([invitee_user_id], map: "relationship_unit_invitations_invitee_index")
+}
+
+model relationship_unit_invitation_decisions {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  invitation_id  BigInt   @db.UnsignedBigInt
+  member_user_id BigInt   @db.UnsignedBigInt
+  decision       String   @db.VarChar(16)
+  decided_at     DateTime @default(now()) @db.Timestamp(0)
+
+  invitation relationship_unit_invitations @relation(fields: [invitation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_invitation_decisions_invitation_foreign")
+  users      users                         @relation("relationship_unit_invitation_decisions_memberTousers", fields: [member_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_invitation_decisions_member_foreign")
+
+  @@unique([invitation_id, member_user_id], map: "relationship_unit_invitation_decisions_inv_member_unique")
+  @@index([invitation_id], map: "relationship_unit_invitation_decisions_invitation_index")
+}
+
+model relationship_unit_consents {
+  id              BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  unit_id         BigInt    @db.UnsignedBigInt
+  user_id         BigInt    @db.UnsignedBigInt
+  scope           String    @db.VarChar(64)
+  assertions      Json
+  consent_version Int
+  attested_at     DateTime  @default(now()) @db.Timestamp(0)
+  revoked_at      DateTime? @db.Timestamp(0)
+  ip_address      String?   @db.VarChar(64)
+  user_agent      String?   @db.VarChar(512)
+  created_at      DateTime  @default(now()) @db.Timestamp(0)
+
+  unit  relationship_units @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_consents_unit_id_foreign")
+  users users              @relation("relationship_unit_consents_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "relationship_unit_consents_user_id_foreign")
+
+  @@index([unit_id], map: "relationship_unit_consents_unit_id_index")
+  @@index([user_id], map: "relationship_unit_consents_user_id_index")
+  @@index([unit_id, user_id, scope], map: "relationship_unit_consents_unit_user_scope_index")
+}
+
+model unit_member_boundaries {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id    BigInt   @db.UnsignedBigInt
+  unit_id    BigInt?  @db.UnsignedBigInt
+  boundaries Json
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+
+  users users               @relation("unit_member_boundaries_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "unit_member_boundaries_user_id_foreign")
+  unit  relationship_units? @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "unit_member_boundaries_unit_id_foreign")
+
+  @@index([user_id], map: "unit_member_boundaries_user_id_index")
+  @@index([unit_id], map: "unit_member_boundaries_unit_id_index")
 }
