@@ -26,6 +26,7 @@ import telemetryRoutes from "./routes/telemetry.js";
 import physicalProfileRoutes from "./routes/physical-profile.js";
 import friendsRoutes from "./routes/friends.js";
 import relationshipLinksRoutes from "./routes/relationship-links.js";
+import unitsRoutes from "./routes/units.js";
 import vouchRoutes from "./routes/vouch.js";
 import eventsRoutes from "./routes/events.js";
 import locationRoutes from "./routes/location.js";
@@ -253,6 +254,7 @@ app.use("/api/telemetry", telemetryRoutes);
 app.use("/api/physical-profile", physicalProfileRoutes);
 app.use("/api/friends", friendsRoutes);
 app.use("/api/relationship-links", relationshipLinksRoutes);
+app.use("/api/units", unitsRoutes);
 app.use("/api/relationship-tiers", matchesRoutes); // alias - tiers served from matches route
 app.use("/api/trust-score", trustScoreRoutes);
 app.use("/api/vouch", vouchRoutes);
