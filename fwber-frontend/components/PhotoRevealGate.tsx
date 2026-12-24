@@ -16,6 +16,20 @@ interface Photo {
   unlockPrice?: number
 }
 
+// v2.3.159: SVG sources must bypass the Next image optimizer. The
+// optimizer passes SVGs through with `Content-Disposition: attachment`
+// (its security posture for scriptable images), and a browser will not
+// render an attachment-disposition response in an <img> — the img
+// errors, the onError handlers below hide it, and the cell renders
+// blank. That is why the owner's Photos grid did not paint the
+// generated (SVG) avatar even though the same URL loads fine directly.
+// The /photos gallery already bypasses the optimizer for .svg sources
+// for exactly this reason (app/photos/page.tsx); the gate's direct
+// photo branches do the same now. The blurred branch is deliberately
+// NOT changed — it renders through FaceReveal, so the visitor gate
+// (blur veil, progress, copy) stays byte-for-byte what it was.
+const isSvgPhotoUrl = (url: string) => /\.svg($|[?#])/i.test(url || '')
+
 interface PhotoRevealGateProps {
   photos: Photo[]
   currentTier: RelationshipTier
@@ -146,6 +160,7 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="AI generated photo"
               fill
+              unoptimized={isSvgPhotoUrl(photo.url)}
               className="object-cover"
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
@@ -162,6 +177,7 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="Private Photo"
               fill
+              unoptimized={isSvgPhotoUrl(photo.url)}
               className={`object-cover ${!(photo.isUnlocked || isOwner) ? 'blur-xl' : ''}`}
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
@@ -196,6 +212,7 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="Photo"
               fill
+              unoptimized={isSvgPhotoUrl(photo.url)}
               className="object-cover"
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
