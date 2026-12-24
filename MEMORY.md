@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.158 "Own-profile self-guard: no Pass/Like/Gift on self, photo gate owner pass-through"
+## Current Version: 2.3.159 "Own-view Photos grid paints: SVG sources bypass the image optimizer in PhotoRevealGate"
 
 **Last Updated:** 2026-12-10
 

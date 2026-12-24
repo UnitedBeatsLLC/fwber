@@ -1,3 +1,9 @@
+## Session 2026-12-24 (FWBer main) - v2.3.159: own-view Photos grid paints (SVG optimizer bypass)
+
+**What shipped**
+- **The 158 follow-up micro-fix** (main commit 65f33bf1, cherry-picked onto the v2.3.158 release line as d9f5ddfc). Diagnosis first: the image pipeline was exonerated end-to-end (the SVG is a self-contained 512×512 file; direct and optimizer fetches return 200 with the exact bytes at every width), and the live optimizer response headers carry the actual cause — `Content-Disposition: attachment` on SVG pass-through, which a browser refuses to render in an `<img>`; the gate's onError handler then hides the img, blanking the cell. `components/PhotoRevealGate.tsx` gains `isSvgPhotoUrl` and passes `unoptimized` for SVG sources in its three direct photo branches (AI, private, visible real) — the same bypass `app/photos/page.tsx` has always applied to .svg sources. FaceReveal and the blurred branch are untouched, so the visitor gate is byte-for-byte unchanged. Evidence: `~/workspace/fwber-work/mining/validation-microfix2-2026-12-24/report.md`.
+- **Verification on the release tree** — frontend lib 76/76 (74 + 2 new pins), backend 85 suites / 745 tests untouched-green, frontend tsc clean, next build clean. Deploy: frontend-only — NO backend restart, NO npm ci; frontend via deploy-frontend.sh; rollback tag `rollback/pre-deploy-v23159-91914a2f`. QA accounts 334/335 stay alive for Bobbi's grid re-check, then QA cleanup, then the multi-party Stage 1 build under Robert's Dec 24 clearance.
+
 ## Session 2026-12-24 (FWBer main) - v2.3.158: own-profile self-guard micro-fix
 
 **What shipped**

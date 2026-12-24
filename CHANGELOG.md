@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.159] - 2026-12-24
+
+### Fixed
+- **Own-view Photos grid paints (follow-up to the v2.3.158 self-guard)** — Bobbi's post-158 spot-check found the owner's own generated (SVG) avatar sitting in the visible branch of PhotoRevealGate with the correct URL, yet the grid cell rendered blank, while the visitor's blurred view of the same photo painted. Root cause, proven from the live response headers: the Next image optimizer passes SVG sources through with `Content-Disposition: attachment` (its security posture for scriptable images), and a browser will not render an attachment-disposition response in an `<img>` — the img errors and the gate's onError handler hides it. The owner's pass-through (158) is the first path that lands this photo in a direct visible branch, which is why the defect surfaced there. Fix: PhotoRevealGate's three direct photo branches (AI, private, visible real) now bypass the optimizer for SVG sources (`unoptimized={isSvgPhotoUrl(photo.url)}`) — the same treatment the /photos gallery has always given .svg sources (`app/photos/page.tsx`). The blurred branch still renders through FaceReveal, untouched: the visitor gate (blur veil, progress, copy) is byte-for-byte unchanged. Frontend-only: no backend changes, no SQL. Tests: frontend lib 76/76 on the cut tree (74 baseline + 2 new source-contract pins in `lib/__tests__/profile-self-guard.test.ts`), backend 85 suites / 745 tests untouched, tsc clean, next build clean.
+
 ## [2.3.158] - 2026-12-24
 
 ### Fixed
