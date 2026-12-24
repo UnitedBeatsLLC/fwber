@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.160 "Own-view Photos grid paints: @tailwindcss/aspect-ratio plugin removed — core aspect-square utility restored"
+## Current Version: 2.3.161 "Own-view Photos grid paints: v2.3.159 optimizer bypass removed — direct API photo loads are CORP-blocked (same-origin); optimizer loads paint"
 
 **Last Updated:** 2026-12-10
 
