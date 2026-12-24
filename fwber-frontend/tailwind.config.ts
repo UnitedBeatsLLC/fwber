@@ -108,7 +108,18 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('@tailwindcss/aspect-ratio')],
+  // v2.3.160: the @tailwindcss/aspect-ratio plugin is NOT loaded here.
+  // It is a Tailwind-v2-era plugin (v0.4.2) running against
+  // tailwindcss 3.4, and loading it suppresses the core aspect-*
+  // utilities — the built CSS contained no .aspect-square rule at
+  // all, so every aspect-square cell (PhotoRevealGate's direct photo
+  // cells among them) collapsed to zero height and its image never
+  // painted. A/B-proven Dec 24, 2026 (same input, plugin on/off) in
+  // mining/validation-microfix3-2026-12-24/report.md. Nothing in the
+  // source uses the plugin's aspect-w-*/aspect-h-* classes, so
+  // removing it changes nothing else. Pinned in
+  // lib/__tests__/profile-self-guard.test.ts — do not re-add it.
+  plugins: [],
 }
 
 export default config

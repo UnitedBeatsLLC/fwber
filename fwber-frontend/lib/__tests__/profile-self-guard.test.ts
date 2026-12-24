@@ -132,3 +132,58 @@ test('blurred branch still renders through FaceReveal, untouched by the SVG bypa
   // FaceReveal itself gained no unoptimized handling in this fix.
   assert.doesNotMatch(faceRevealSource, /unoptimized/)
 })
+
+/**
+ * v2.3.160 pins — the grid cell must have HEIGHT (round-2 diagnosis).
+ *
+ * The 159 diagnosis above was WRONG as the operative cause, and this
+ * block exists so the record corrects itself where the next reader
+ * will look. Round-2 verdict (Dec 24, 2026, proven from the box's
+ * nginx log + the live CSS + a local A/B build — full evidence in
+ * mining/validation-microfix3-2026-12-24/report.md):
+ *
+ *  - During the failed re-check, the owner's browser fetched the gate
+ *    image's direct URL and got 304 (bytes served) on both the load
+ *    and the reload — the image arrived and still did not paint.
+ *  - The hero paints through the very optimizer response that carries
+ *    `Content-Disposition: attachment`, in the same browser on the
+ *    same page — Chromium ignores that header for <img> loads, so the
+ *    disposition was never the operative cause for this cell.
+ *  - The live production CSS contains NO `.aspect-square` rule. The
+ *    gate's direct photo cells size themselves with `aspect-square`
+ *    and have only absolutely-positioned children (the fill img, the
+ *    badges), so the cell collapses to height 0 and overflow-hidden
+ *    clips the fetched image into nothing. The visitor's blurred cell
+ *    paints because it sizes with `pb-[100%]`, which IS in the CSS.
+ *  - Cause of the missing utility: tailwind.config.ts loaded the
+ *    Tailwind-v2-era @tailwindcss/aspect-ratio plugin (v0.4.2)
+ *    against tailwindcss 3.4, which suppresses the core aspect-*
+ *    utilities (A/B: same input, plugin off → .aspect-square
+ *    generated; plugin on → absent). No source file uses the
+ *    plugin's aspect-w-N / aspect-h-N classes.
+ *
+ * The fix removes the plugin from the config. These pins hold the
+ * contract that failed: the gate's direct cells keep their
+ * aspect-square sizing AND the config must actually generate it.
+ */
+const tailwindConfigSource = readFileSync(
+  join(frontendRoot, 'tailwind.config.ts'),
+  'utf8',
+)
+
+test('tailwind config does not register the @tailwindcss/aspect-ratio plugin (it suppresses core aspect-*)', () => {
+  assert.doesNotMatch(
+    tailwindConfigSource,
+    /plugins:\s*\[[^\]]*@tailwindcss\/aspect-ratio/,
+  )
+})
+
+test('PhotoRevealGate direct photo cells keep their aspect-square sizing', () => {
+  // AI, private, visible-real, and locked cells are the four
+  // aspect-square cells; the blurred cell deliberately uses the
+  // pb-[100%] hack and must stay exactly as it is (the visitor's
+  // blurred gate — veil, progress, copy — is byte-identical).
+  const cells = gateSource.match(/relative aspect-square/g) || []
+  assert.equal(cells.length, 4)
+  assert.match(gateSource, /relative w-full pb-\[100\%\]/)
+})
