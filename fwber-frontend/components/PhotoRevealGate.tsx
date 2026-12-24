@@ -26,6 +26,10 @@ interface PhotoRevealGateProps {
   onTokenUnlock?: (photoId: string) => void
   className?: string
   isUnlockedViaShare?: boolean
+  // v2.3.158: owner pass-through — a member viewing their OWN profile
+  // sees all of their photos unlocked, with no lock copy and no unlock
+  // progress banner. The reveal gate governs other viewers only.
+  isOwner?: boolean
 }
 
 function UnlockButton({ photoId, price, onUnlock }: { photoId: string, price: number, onUnlock: (id: string) => void }) {
@@ -68,7 +72,8 @@ export default function PhotoRevealGate({
   onUnlockClick,
   onTokenUnlock,
   className = '',
-  isUnlockedViaShare = false
+  isUnlockedViaShare = false,
+  isOwner = false
 }: PhotoRevealGateProps) {
   // Filter out private photos first, they are handled separately
   const privatePhotos = photos.filter(p => p.isPrivate)
@@ -79,6 +84,12 @@ export default function PhotoRevealGate({
   
   // Override visibility if unlocked via share
   if (isUnlockedViaShare) {
+    visibility = { real: publicRealPhotos.length, ai: 999, blurred: 0 }
+  }
+
+  // v2.3.158: owner pass-through — full visibility, nothing blurred or
+  // locked, and (below) neither banner renders for the owner.
+  if (isOwner) {
     visibility = { real: publicRealPhotos.length, ai: 999, blurred: 0 }
   }
   
@@ -150,13 +161,17 @@ export default function PhotoRevealGate({
               src={photo.url}
               alt="Private Photo"
               fill
-              className={`object-cover ${!photo.isUnlocked ? 'blur-xl' : ''}`}
+              className={`object-cover ${!(photo.isUnlocked || isOwner) ? 'blur-xl' : ''}`}
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
-            {photo.isUnlocked ? (
-              <div className="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-                <Unlock className="w-3 h-3" /> Unlocked
-              </div>
+            {(photo.isUnlocked || isOwner) ? (
+              // The "Unlocked" badge is viewer-facing gate status; the
+              // owner (v2.3.158 pass-through) sees no gate copy at all.
+              !isOwner && (
+                <div className="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                  <Unlock className="w-3 h-3" /> Unlocked
+                </div>
+              )
             ) : (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm">
                 <Lock className="w-8 h-8 text-white mb-2" />
@@ -227,8 +242,8 @@ export default function PhotoRevealGate({
         ))}
       </div>
 
-      {/* Unlock Progress Message */}
-      {currentTier !== RelationshipTier.VERIFIED && (lockedRealPhotos.length > 0 || blurredRealPhotos.length > 0) && (
+      {/* Unlock Progress Message (never for the owner — v2.3.158) */}
+      {!isOwner && currentTier !== RelationshipTier.VERIFIED && (lockedRealPhotos.length > 0 || blurredRealPhotos.length > 0) && (
         <div className="mt-6 p-4 rounded-lg bg-gradient-to-r from-purple-100 to-pink-100 dark:from-purple-900/30 dark:to-pink-900/30 border border-purple-200 dark:border-purple-700">
           <div className="flex items-start gap-3">
             <div className="flex-shrink-0 mt-0.5">
@@ -250,8 +265,8 @@ export default function PhotoRevealGate({
         </div>
       )}
 
-      {/* All Unlocked Message */}
-      {(currentTier === RelationshipTier.VERIFIED || isUnlockedViaShare) && (
+      {/* All Unlocked Message (never for the owner — v2.3.158) */}
+      {!isOwner && (currentTier === RelationshipTier.VERIFIED || isUnlockedViaShare) && (
         <div className="mt-6 p-4 rounded-lg bg-gradient-to-r from-green-100 to-emerald-100 dark:from-green-900/30 dark:to-emerald-900/30 border border-green-200 dark:border-green-700">
           <div className="flex items-center gap-3">
             <Unlock className="w-5 h-5 text-green-600 dark:text-green-400" />
