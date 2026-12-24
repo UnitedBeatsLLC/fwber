@@ -1,3 +1,9 @@
+## Session 2026-12-24 (FWBer main) - v2.3.158: own-profile self-guard micro-fix
+
+**What shipped**
+- **The Q2 micro-diagnosis fix, exactly as specified** (main commit d9b6f3d4, cherry-picked onto the v2.3.157 release line as 29be69fd). `app/profile/[id]/page.tsx` derives `isSelf` from `profile.id === user.id`; the Pass/Like/Send Gift block is now visitor-only (`!isSelf && …`, falling through to null for self), and PhotoRevealGate receives `isOwner={isSelf}`. In `components/PhotoRevealGate.tsx`, `isOwner` forces full visibility, passes private photos through unblurred with no "Unlocked" gate badge, and suppresses both gate banners. Visitor rendering unchanged; no redirect (owner view stays `/profile`). Evidence: `~/workspace/fwber-work/mining/validation-microfix-2026-12-23/report.md`.
+- **Verification on the release tree** — frontend lib 74/74 (67 + 7 new pins, `lib/__tests__/profile-self-guard.test.ts`), backend 85 suites / 745 tests untouched-green, frontend tsc clean, next build clean. Deploy: frontend-only — NO backend restart, NO npm ci; frontend via deploy-frontend.sh; rollback tag `rollback/pre-deploy-v23158-76ac88a3`. QA accounts 334/335 stay alive for Bobbi's post-deploy browser spot-check (own profile: no Pass/Like/Send Gift, own photos unlocked; B's view of A unchanged), then QA cleanup, then the multi-party Stage 1 build under Robert's Dec 24 clearance.
+
 ## Session 2026-12-23 (FWBer main) - v2.3.157: validation fix train 2 (R1–R3)
 
 **What shipped**

@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.157 "Fix train 2: thread history restored, canonical council balance, residuals"
+## Current Version: 2.3.158 "Own-profile self-guard: no Pass/Like/Gift on self, photo gate owner pass-through"
 
 **Last Updated:** 2026-12-10
 

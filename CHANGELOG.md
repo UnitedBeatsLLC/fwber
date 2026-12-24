@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.158] - 2026-12-24
+
+### Fixed
+- **Own-profile self-guard (micro-fix, from the Dec 23 micro-diagnosis Q2)** — `/profile/[id]` is the visitor page for every id, including the owner's own, and two of its surfaces had no self branch: the Pass/Like/Send Gift block rendered on your own profile (a member is never matched with themselves and has never acted, so its render condition always held for self), and PhotoRevealGate painted the DISCOVERY locked-photos state over the owner's own photos. The page now derives `isSelf` (`profile.id === user.id` — the same pattern as the pre-existing Message/Friend/Safety self-guard), the action block is visitor-only, and PhotoRevealGate takes a new `isOwner` prop: full visibility, private photos pass through unblurred with no gate badge, and both gate banners (unlock progress + all-unlocked) are suppressed for the owner. Visitor rendering is unchanged in both surfaces; no redirect — the owner's owner view stays at `/profile` and URL semantics are untouched. Frontend-only: no backend changes, no SQL. Tests: frontend lib 74/74 on the cut tree (67 baseline + 7 new source-contract pins in `lib/__tests__/profile-self-guard.test.ts`, both directions), backend 85 suites / 745 tests untouched, tsc clean, next build clean.
+
 ## [2.3.157] - 2026-12-23
 
 ### Fixed
