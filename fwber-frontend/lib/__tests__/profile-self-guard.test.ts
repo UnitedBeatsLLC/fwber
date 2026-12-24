@@ -44,6 +44,10 @@ const gateSource = readFileSync(
   join(frontendRoot, 'components', 'PhotoRevealGate.tsx'),
   'utf8',
 )
+const faceRevealSource = readFileSync(
+  join(frontendRoot, 'components', 'FaceReveal.tsx'),
+  'utf8',
+)
 
 test('profile page derives isSelf from profile.id === user.id', () => {
   assert.match(
@@ -93,4 +97,38 @@ test('PhotoRevealGate suppresses both gate banners for the owner', () => {
     gateSource,
     /!isOwner && \(currentTier === RelationshipTier\.VERIFIED \|\| isUnlockedViaShare\)/,
   )
+})
+
+/**
+ * v2.3.159 pins — the owner's grid photo must actually PAINT.
+ *
+ * Diagnosis (Dec 24, 2026): the Next image optimizer passes SVG
+ * sources through with `Content-Disposition: attachment` (verified in
+ * the live optimizer response headers for the QA avatar SVG), and a
+ * browser will not render an attachment-disposition response in an
+ * <img> — the img errors and the gate's onError handlers hide it,
+ * leaving the owner's Photos cell blank even though the photo is in
+ * the visible branch with the correct URL. The /photos gallery has
+ * bypassed the optimizer for .svg sources all along
+ * (app/photos/page.tsx); the gate's direct photo branches must do the
+ * same. The blurred branch renders through FaceReveal and is NOT part
+ * of this fix — the visitor gate (blur veil, progress, copy) stays
+ * byte-for-byte what it was.
+ */
+test('PhotoRevealGate bypasses the optimizer for SVG sources in its direct photo branches', () => {
+  assert.match(
+    gateSource,
+    /const isSvgPhotoUrl = \(url: string\) => \/\\\.svg\(\$\|\[\?#\]\)\/i\.test\(url \|\| ''\)/,
+  )
+  // Exactly the three direct <Image> branches (AI, private, visible
+  // real) carry the bypass — no more, no fewer.
+  const applications = gateSource.match(/unoptimized=\{isSvgPhotoUrl\(photo\.url\)\}/g) || []
+  assert.equal(applications.length, 3)
+})
+
+test('blurred branch still renders through FaceReveal, untouched by the SVG bypass', () => {
+  assert.match(gateSource, /<FaceReveal/)
+  assert.match(gateSource, /revealProgress=\{/)
+  // FaceReveal itself gained no unoptimized handling in this fix.
+  assert.doesNotMatch(faceRevealSource, /unoptimized/)
 })
