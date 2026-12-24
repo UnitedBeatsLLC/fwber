@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.159 "Own-view Photos grid paints: SVG sources bypass the image optimizer in PhotoRevealGate"
+## Current Version: 2.3.160 "Own-view Photos grid paints: @tailwindcss/aspect-ratio plugin removed — core aspect-square utility restored"
 
 **Last Updated:** 2026-12-10
 
