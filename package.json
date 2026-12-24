@@ -1,5 +1,5 @@
 {
-  "version": "2.3.163",
+  "version": "2.3.164",
   "dependencies": {
     "@tanstack/react-query": "^5.90.16",
     "composer": "^4.1.0",

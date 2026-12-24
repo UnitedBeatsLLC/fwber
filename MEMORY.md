@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.163 "Self-deletion completes: owned groups disposed, sessions revoked, photo files removed, full sweep — no zombie accounts"
+## Current Version: 2.3.164 "Multi-party Stage 1: relationship units + consent core — units form only on unanimous member consent, dissolve on any withdrawal"
 
 **Last Updated:** 2026-12-10
 
