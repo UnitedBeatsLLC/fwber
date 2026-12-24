@@ -2,7 +2,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma.js";
-import { filePathToUrl } from "../lib/photos.js";
+import { filePathToUrl, deletePhotoFiles } from "../lib/photos.js";
 import { authenticate } from "../middleware/auth.js";
 import { FederationService } from "../services/FederationService.js";
 import { checkAndUnlockAchievements } from '../lib/achievements.js';
@@ -945,6 +945,18 @@ router.put("/password", authenticate, async (req: any, res) => {
 
 // POST /api/profile/delete - Delete current user's account (GDPR)
 // Using POST instead of DELETE to reliably send password in body
+//
+// COMPLETENESS CONTRACT (2026-12-24): a completed deletion leaves NOTHING
+// live behind — no owned group, no balance, no active location, no valid
+// token, no orphaned upload file. The previous flow failed this for any
+// member who had created a group: groups.created_by_user_id is the
+// schema's only onDelete:NoAction FK to users, nothing disposed of owned
+// groups, and users.delete() threw AFTER anonymization had committed —
+// the account survived as an anonymized zombie still owning the group,
+// its wallet, its location, and a working pre-delete JWT (QA user 334,
+// mining/validation-cleanup-2026-12-24). The steps below are ordered so
+// that failure at any point leaves a scrubbed, asset-less shell rather
+// than a live one.
 router.post("/delete", authenticate, async (req: any, res) => {
 	try {
 		const userId = BigInt(req.user.id);
@@ -966,18 +978,58 @@ router.post("/delete", authenticate, async (req: any, res) => {
 			return res.status(422).json({ message: "Incorrect password" });
 		}
 
-		// Anonymize user data before deletion (GDPR compliance)
+		// Capture the photo rows BEFORE their rows are deleted so the files
+		// can be removed from disk once the DB side has committed.
+		let photoRows: Array<{
+			file_path: string;
+			original_path: string | null;
+			thumbnail_path: string | null;
+		}> = [];
+		try {
+			const rows = await prisma.photos.findMany({
+				where: { user_id: userId },
+				select: { file_path: true, original_path: true, thumbnail_path: true },
+			});
+			if (Array.isArray(rows)) photoRows = rows;
+		} catch { /* photos table may not exist yet; nothing to unlink */ }
+
+		// Anonymize user data before deletion (GDPR compliance) — and strip
+		// everything live in the same write, so a failure further down can
+		// never leave a working account behind:
+		// - token_valid_after = now revokes every JWT issued so far, using
+		//   the same mechanism logout uses (routes/auth.ts); the zombie
+		//   specimen's pre-delete token kept authenticating because the old
+		//   flow never bumped it.
+		// - token_balance zeroed and referral_code cleared: the shell must
+		//   not hold spendable balance or a live referral identity.
 		await prisma.users.update({
 			where: { id: userId },
 			data: {
 				name: "Deleted User",
 				email: "deleted_" + userId + "@fwber.online",
 				password: await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10),
+				token_valid_after: new Date(),
+				token_balance: 0,
+				referral_code: null,
 			},
 		});
 
+		// REQUIRED (not part of the graceful-skip loop below): dispose of
+		// groups this user created BEFORE users.delete(). Owned groups are
+		// deleted with their creator — the same disposition this flow gives
+		// the user's other owned content (photos, sent messages, profile);
+		// members, posts, messages and matches inside them cascade from
+		// the group rows. If this step fails, deletion aborts with a clean
+		// error instead of half-completing into a zombie.
+		await prisma.groups.deleteMany({ where: { created_by_user_id: userId } });
+
 		// Delete related records in order (respecting foreign keys)
-		// Using individual try/catch to handle missing tables gracefully
+		// Using individual try/catch to handle missing tables gracefully.
+		// Beyond the original set, this sweep covers every user-keyed table
+		// the old flow left behind — including the ones with NO FK relation
+		// to users (verification_tokens, password_reset_tokens, sessions,
+		// trust_scores), which survive even a successful users.delete()
+		// unless removed explicitly (QA user 335 kept a verification token).
 		const cleanupOps = [
 			() => prisma.photos.deleteMany({ where: { user_id: userId } }),
 			() => prisma.user_profiles.deleteMany({ where: { user_id: userId } }),
@@ -988,23 +1040,63 @@ router.post("/delete", authenticate, async (req: any, res) => {
 			() => prisma.blocks.deleteMany({ where: { blocked_id: userId } }),
 			() => prisma.reports.deleteMany({ where: { reporter_id: userId } }),
 			() => prisma.api_tokens.deleteMany({ where: { user_id: userId } }),
+			// Own group participation elsewhere (owned groups already gone).
+			() => prisma.group_members.deleteMany({ where: { user_id: userId } }),
+			() => prisma.group_posts.deleteMany({ where: { user_id: userId } }),
+			// Wallet ledgers: a deleted account holds no balance history.
+			() => prisma.wallet_transactions.deleteMany({ where: { user_id: userId } }),
+			() => prisma.token_transactions.deleteMany({ where: { user_id: userId } }),
+			() => prisma.user_gifts.deleteMany({ where: { sender_id: userId } }),
+			() => prisma.user_gifts.deleteMany({ where: { receiver_id: userId } }),
+			// Presence, preferences and profile-adjacent state.
+			() => prisma.user_locations.deleteMany({ where: { user_id: userId } }),
+			() => prisma.notifications.deleteMany({ where: { user_id: userId } }),
+			() => prisma.notification_preferences.deleteMany({ where: { user_id: userId } }),
+			() => prisma.user_achievements.deleteMany({ where: { user_id: userId } }),
+			() => prisma.user_public_keys.deleteMany({ where: { user_id: userId } }),
+			() => prisma.profile_views.deleteMany({ where: { viewed_user_id: userId } }),
+			() => prisma.profile_views.deleteMany({ where: { viewer_user_id: userId } }),
+			// Avatar pipeline records (consent records go with the account).
+			() => prisma.avatar_generation_jobs.deleteMany({ where: { user_id: userId } }),
+			() => prisma.avatar_consent_records.deleteMany({ where: { user_id: userId } }),
+			// Tables with no FK to users — explicit removal or they persist.
+			() => prisma.trust_scores.deleteMany({ where: { user_id: userId } }),
+			() => prisma.verification_tokens.deleteMany({ where: { user_id: userId } }),
+			() => prisma.password_reset_tokens.deleteMany({ where: { user_id: userId } }),
+			() => prisma.sessions.deleteMany({ where: { user_id: userId } }),
 		];
 
 		for (const op of cleanupOps) {
 			try { await op(); } catch { /* optional table may not exist yet; skip */ }
 		}
 
+		// security_events are the audit trail: the rows are KEPT (a deletion
+		// must not erase the security record) but the identity link is
+		// severed — user_id is nullable precisely so it can be nulled here.
+		try {
+			await prisma.security_events.updateMany({
+				where: { user_id: userId },
+				data: { user_id: null },
+			});
+		} catch { /* table may not exist yet; skip */ }
+
 		// Delete the user account itself
 		await prisma.users.delete({ where: { id: userId } });
 
-		
+		// Remove the uploaded files last, best-effort: the rows are gone,
+		// and a failed unlink must not turn a completed deletion into an
+		// error. (An orphaned file keeps serving publicly — QA photo 343.)
+		await deletePhotoFiles(photoRows);
+
     checkAndUnlockAchievements(userId).catch(() => {});
 res.json({ message: "Account deleted successfully" });
 	} catch (error: any) {
 		console.error("[DELETE /api/profile]", error);
+		// Never surface raw ORM/driver errors to the client — the old
+		// handler returned the Prisma FK message verbatim.
 		res
 			.status(500)
-			.json({ message: error.message || "Failed to delete account" });
+			.json({ message: "Failed to delete account" });
 	}
 });
 

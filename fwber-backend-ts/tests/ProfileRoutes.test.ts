@@ -19,8 +19,9 @@
  *                           422 wrong current, 200 with a REAL bcrypt
  *                           round-trip, 500
  * - POST /delete            422 missing password, 404, 422 wrong password,
- *                           200 anonymises + runs ordered cleanup + deletes,
- *                           500
+ *                           200 anonymises + revokes + disposes of created
+ *                           groups + runs the full user-keyed sweep +
+ *                           deletes, clean 500 (never the raw ORM error)
  * - GET  /:id/wallet        `me` alias, 400 bad id, 404, 200 shape, 500
  * - GET  /completeness      empty summary when no profile, error fallback
  *
@@ -37,6 +38,15 @@
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+// lib/photos.ts resolves UPLOAD_DIR at module load; point it at a temp dir
+// BEFORE the router (and the lib) is imported so the account-deletion file
+// removal pins can use real files without touching the repo tree.
+const TEST_UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fwber-test-uploads-'));
+process.env.UPLOAD_DIR = TEST_UPLOAD_DIR;
 
 // Explicit mock signature: a bare `jest.fn()` infers a `never` resolved type,
 // which makes every `mockResolvedValue(...)` a TS2345. Typing the return as
@@ -63,6 +73,25 @@ const m: Record<string, MockFn> = {
   viewsFindFirst: jest.fn(),
   viewsCount: jest.fn(),
   viewsGroupBy: jest.fn(),
+  viewsDeleteMany: jest.fn(),
+  groupsDeleteMany: jest.fn(),
+  groupMembersDeleteMany: jest.fn(),
+  groupPostsDeleteMany: jest.fn(),
+  walletTxDeleteMany: jest.fn(),
+  tokenTxDeleteMany: jest.fn(),
+  giftsDeleteMany: jest.fn(),
+  locationsDeleteMany: jest.fn(),
+  notificationsDeleteMany: jest.fn(),
+  notifPrefsDeleteMany: jest.fn(),
+  achievementsDeleteMany: jest.fn(),
+  publicKeysDeleteMany: jest.fn(),
+  avatarJobsDeleteMany: jest.fn(),
+  avatarConsentsDeleteMany: jest.fn(),
+  trustScoresDeleteMany: jest.fn(),
+  verificationTokensDeleteMany: jest.fn(),
+  passwordResetTokensDeleteMany: jest.fn(),
+  sessionsDeleteMany: jest.fn(),
+  securityEventsUpdateMany: jest.fn(),
 };
 
 const mockPrisma = {
@@ -89,7 +118,26 @@ const mockPrisma = {
     findFirst: m.viewsFindFirst,
     count: m.viewsCount,
     groupBy: m.viewsGroupBy,
+    deleteMany: m.viewsDeleteMany,
   },
+  groups: { deleteMany: m.groupsDeleteMany },
+  group_members: { deleteMany: m.groupMembersDeleteMany },
+  group_posts: { deleteMany: m.groupPostsDeleteMany },
+  wallet_transactions: { deleteMany: m.walletTxDeleteMany },
+  token_transactions: { deleteMany: m.tokenTxDeleteMany },
+  user_gifts: { deleteMany: m.giftsDeleteMany },
+  user_locations: { deleteMany: m.locationsDeleteMany },
+  notifications: { deleteMany: m.notificationsDeleteMany },
+  notification_preferences: { deleteMany: m.notifPrefsDeleteMany },
+  user_achievements: { deleteMany: m.achievementsDeleteMany },
+  user_public_keys: { deleteMany: m.publicKeysDeleteMany },
+  avatar_generation_jobs: { deleteMany: m.avatarJobsDeleteMany },
+  avatar_consent_records: { deleteMany: m.avatarConsentsDeleteMany },
+  trust_scores: { deleteMany: m.trustScoresDeleteMany },
+  verification_tokens: { deleteMany: m.verificationTokensDeleteMany },
+  password_reset_tokens: { deleteMany: m.passwordResetTokensDeleteMany },
+  sessions: { deleteMany: m.sessionsDeleteMany },
+  security_events: { updateMany: m.securityEventsUpdateMany },
 };
 
 jest.unstable_mockModule('../src/lib/prisma.js', () => ({ default: mockPrisma }));
@@ -110,6 +158,7 @@ jest.unstable_mockModule('../src/services/FederationService.js', () => ({
 }));
 
 const { default: profileRouter } = await import('../src/routes/profile.js');
+const { uploadedFileDiskPath } = await import('../src/lib/photos.js');
 
 // ─── Harness ────────────────────────────────────────────────────────────────
 type Handler = (req: any, res: any) => Promise<any> | any;
@@ -191,6 +240,25 @@ beforeEach(() => {
   m.viewsFindFirst.mockResolvedValue(null);
   m.viewsCount.mockResolvedValue(0);
   m.viewsGroupBy.mockResolvedValue([]);
+  m.viewsDeleteMany.mockResolvedValue({ count: 0 });
+  m.groupsDeleteMany.mockResolvedValue({ count: 0 });
+  m.groupMembersDeleteMany.mockResolvedValue({ count: 0 });
+  m.groupPostsDeleteMany.mockResolvedValue({ count: 0 });
+  m.walletTxDeleteMany.mockResolvedValue({ count: 0 });
+  m.tokenTxDeleteMany.mockResolvedValue({ count: 0 });
+  m.giftsDeleteMany.mockResolvedValue({ count: 0 });
+  m.locationsDeleteMany.mockResolvedValue({ count: 0 });
+  m.notificationsDeleteMany.mockResolvedValue({ count: 0 });
+  m.notifPrefsDeleteMany.mockResolvedValue({ count: 0 });
+  m.achievementsDeleteMany.mockResolvedValue({ count: 0 });
+  m.publicKeysDeleteMany.mockResolvedValue({ count: 0 });
+  m.avatarJobsDeleteMany.mockResolvedValue({ count: 0 });
+  m.avatarConsentsDeleteMany.mockResolvedValue({ count: 0 });
+  m.trustScoresDeleteMany.mockResolvedValue({ count: 0 });
+  m.verificationTokensDeleteMany.mockResolvedValue({ count: 0 });
+  m.passwordResetTokensDeleteMany.mockResolvedValue({ count: 0 });
+  m.sessionsDeleteMany.mockResolvedValue({ count: 0 });
+  m.securityEventsUpdateMany.mockResolvedValue({ count: 0 });
 });
 
 describe('Profile Routes', () => {
@@ -475,6 +543,136 @@ describe('Profile Routes', () => {
       const res = await call('post', '/delete', { body: { password: 'correct-horse' } });
       expect(res.statusCode).toBe(500);
       expect(m.usersDelete).not.toHaveBeenCalled();
+    });
+
+    // ── Completeness pins (2026-12-24 deletion fix) ─────────────────────
+    // Regression specimen: QA user 334, a group creator, whose self-delete
+    // 500'd on the groups.created_by_user_id FK AFTER anonymisation and
+    // survived as a zombie owning its group, wallet, location and a still
+    // valid pre-delete JWT (mining/validation-cleanup-2026-12-24).
+
+    it('disposes of created groups BEFORE the user row is deleted', async () => {
+      m.usersFindUnique.mockResolvedValue({ id: USER, password: hash() });
+
+      const res = await call('post', '/delete', { body: { password: 'correct-horse' } });
+
+      expect(res.statusCode).toBe(200);
+      expect(m.groupsDeleteMany).toHaveBeenCalledWith({
+        where: { created_by_user_id: USER },
+      });
+      const groupOrder = m.groupsDeleteMany.mock.invocationCallOrder[0];
+      const delOrder = m.usersDelete.mock.invocationCallOrder[0];
+      expect(groupOrder).toBeLessThan(delOrder);
+    });
+
+    it('revokes sessions and strips live assets in the anonymise write', async () => {
+      m.usersFindUnique.mockResolvedValue({ id: USER, password: hash() });
+
+      await call('post', '/delete', { body: { password: 'correct-horse' } });
+
+      const anonymised = m.usersUpdate.mock.calls[0][0].data;
+      // Same revocation mechanism logout uses: every JWT issued before now
+      // dies at the auth middleware's token_valid_after cutoff.
+      expect(anonymised.token_valid_after).toBeInstanceOf(Date);
+      // The shell must hold nothing live.
+      expect(anonymised.token_balance).toBe(0);
+      expect(anonymised.referral_code).toBeNull();
+    });
+
+    it('sweeps every user-keyed table the old flow left behind', async () => {
+      m.usersFindUnique.mockResolvedValue({ id: USER, password: hash() });
+
+      const res = await call('post', '/delete', { body: { password: 'correct-horse' } });
+
+      expect(res.statusCode).toBe(200);
+      expect(m.groupMembersDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.groupPostsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.walletTxDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.tokenTxDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.giftsDeleteMany).toHaveBeenCalledWith({ where: { sender_id: USER } });
+      expect(m.giftsDeleteMany).toHaveBeenCalledWith({ where: { receiver_id: USER } });
+      expect(m.locationsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.notificationsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.notifPrefsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.achievementsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.publicKeysDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.viewsDeleteMany).toHaveBeenCalledWith({ where: { viewed_user_id: USER } });
+      expect(m.viewsDeleteMany).toHaveBeenCalledWith({ where: { viewer_user_id: USER } });
+      expect(m.avatarJobsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.avatarConsentsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      // No FK to users — these survive even a successful users.delete()
+      // unless removed explicitly (user 335 kept a verification token).
+      expect(m.trustScoresDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.verificationTokensDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.passwordResetTokensDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+      expect(m.sessionsDeleteMany).toHaveBeenCalledWith({ where: { user_id: USER } });
+    });
+
+    it('severs the security_events identity link but keeps the audit rows', async () => {
+      m.usersFindUnique.mockResolvedValue({ id: USER, password: hash() });
+
+      await call('post', '/delete', { body: { password: 'correct-horse' } });
+
+      expect(m.securityEventsUpdateMany).toHaveBeenCalledWith({
+        where: { user_id: USER },
+        data: { user_id: null },
+      });
+    });
+
+    it('aborts with a clean 500 when created-group disposal fails', async () => {
+      m.usersFindUnique.mockResolvedValue({ id: USER, password: hash() });
+      m.groupsDeleteMany.mockRejectedValue(
+        new Error('Invalid prisma.groups.deleteMany() invocation: Foreign key constraint violated: created_by_user_id'),
+      );
+
+      const res = await call('post', '/delete', { body: { password: 'correct-horse' } });
+
+      expect(res.statusCode).toBe(500);
+      // The client gets a clean message — never the raw ORM error the old
+      // handler returned verbatim.
+      expect(res.body).toEqual({ message: 'Failed to delete account' });
+      // And the flow does NOT proceed into a half-deleted zombie.
+      expect(m.usersDelete).not.toHaveBeenCalled();
+    });
+
+    it('removes the uploaded files belonging to the account photos', async () => {
+      const avatarDir = path.join(TEST_UPLOAD_DIR, 'avatars');
+      fs.mkdirSync(avatarDir, { recursive: true });
+      const file = path.join(avatarDir, 'delete-me.svg');
+      fs.writeFileSync(file, '<svg/>');
+      m.usersFindUnique.mockResolvedValue({ id: USER, password: hash() });
+      m.photosFindMany.mockResolvedValue([
+        { file_path: 'avatars/delete-me.svg', original_path: null, thumbnail_path: null },
+      ]);
+
+      const res = await call('post', '/delete', { body: { password: 'correct-horse' } });
+
+      expect(res.statusCode).toBe(200);
+      expect(fs.existsSync(file)).toBe(false);
+    });
+  });
+
+  // ── Uploaded-file path resolution (account-deletion file removal) ────
+  describe('uploadedFileDiskPath', () => {
+    it('resolves every stored shape production uses', () => {
+      const avatarsFile = path.join(TEST_UPLOAD_DIR, 'avatars', 'a.svg');
+      expect(uploadedFileDiskPath('avatars/a.svg')).toBe(avatarsFile);
+      expect(uploadedFileDiskPath('/uploads/avatars/a.svg')).toBe(avatarsFile);
+      expect(uploadedFileDiskPath('uploads/avatars/a.svg')).toBe(avatarsFile);
+      expect(uploadedFileDiskPath('https://api.fwber.online/uploads/avatars/a.svg')).toBe(avatarsFile);
+      expect(uploadedFileDiskPath(avatarsFile)).toBe(avatarsFile);
+      expect(uploadedFileDiskPath('1777435104230-hdia7o.jpg')).toBe(
+        path.join(TEST_UPLOAD_DIR, '1777435104230-hdia7o.jpg'),
+      );
+    });
+
+    it('returns null for external files and escapes', () => {
+      expect(uploadedFileDiskPath('https://cdn.dicebear.com/avatars/x.svg')).toBeNull();
+      expect(uploadedFileDiskPath('../outside.txt')).toBeNull();
+      expect(uploadedFileDiskPath('/etc/passwd')).toBeNull();
+      expect(uploadedFileDiskPath('')).toBeNull();
+      expect(uploadedFileDiskPath(null)).toBeNull();
+      expect(uploadedFileDiskPath(undefined)).toBeNull();
     });
   });
 
