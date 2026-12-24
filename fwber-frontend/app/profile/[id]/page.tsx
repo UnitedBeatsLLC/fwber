@@ -52,6 +52,14 @@ export default function PublicProfilePage() {
   const { showSuccess, showError } = useToast();
   const { data: compatibility } = useMatchCompatibility(id || '');
 
+  // v2.3.158 self-guard: /profile/[id] is the visitor page for every id,
+  // including the owner's own. The owner must not be offered Pass/Like/
+  // Send Gift on themselves, and the photo reveal gate must pass through
+  // for them — the gate governs OTHER viewers. (The owner's real owner
+  // view is /profile; no redirect — URL semantics unchanged.) Mirrors the
+  // Message/Friend/Safety row's `profile.id !== user.id` guard below.
+  const isSelf = !!user && !!profile && profile.id === user.id;
+
   const loadProfile = useCallback(async () => {
     if (!token || !id || isNaN(numericId)) {
       setError('Invalid profile ID');
@@ -534,6 +542,7 @@ export default function PublicProfilePage() {
                 messagesExchanged={tierCounts?.messages || 0}
                 daysConnected={tierCounts?.days || 0}
                 onTokenUnlock={handleTokenUnlock}
+                isOwner={isSelf}
               />
             </div>
 
@@ -546,8 +555,12 @@ export default function PublicProfilePage() {
             <TooltipProvider delayDuration={200}>
               {/* F7: Pass/Like must not reappear on an already-matched profile
                   after a reload — the pair is matched; the actions below
-                  (Message etc.) are the live affordances. */}
-              {!actionPerformed && !isMatched && friendStatus !== 'blocked' ? (
+                  (Message etc.) are the live affordances.
+                  v2.3.158: the whole block is visitor-only — on your own
+                  profile (!isSelf fails) it falls through to null: you are
+                  never matched with yourself and have never acted, so
+                  without the guard all three buttons rendered for self. */}
+              {!isSelf && !actionPerformed && !isMatched && friendStatus !== 'blocked' ? (
                 <div className="flex flex-col items-center gap-4">
                   <div className="flex gap-4 justify-center flex-wrap">
                     <Tooltip>
