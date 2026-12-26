@@ -1,3 +1,10 @@
+## Session 2026-12-26 (FWBer main) - v2.3.165: no-warranty notice + the site footer reaches production
+
+**What shipped**
+- **No-warranty notice** (Robert's directive, Dec 26, 2026; main commit 8b352730, cherry-picked as 32f3c9cd). `components/SiteFooter.tsx` carries the exact short form — "All software here is provided 'as is', without warranty of any kind." — as a link to the new public page `/legal/warranty` (page + loading/error siblings mirroring /terms), whose body is the standard MIT warranty disclaimer reproduced verbatim. Pins in `lib/__tests__/warranty-notice.test.ts` assert the complete strings, not fragments. Frontend only: no backend changes, no backend restart, no npm ci in this release.
+- **Cross-links footer deployed at last** (main commit d52f6f2f cherry-picked as e4468740). Cutting this release exposed that the release line never contained `SiteFooter.tsx` — production at v2.3.164 had NO site footer (the live homepage carried neither the Family links nor "Operated by United Beats LLC"). The footer commit is the warranty footer's substrate, so it rides this cut; its Dec 19 live-pass list is discharged by Bobbi's signed-out verification of this release.
+- **Verification on the release tree** — frontend lib 88/88 (85 at v2.3.164 + 3 warranty pins); backend suites untouched-green; tsc clean; next build clean (counts in the evidence report). Deploy: rollback tag `rollback/pre-deploy-v23165-ef98039a`; frontend via deploy-frontend.sh ONLY; pm2 save. Evidence: `~/workspace/fwber-work/mining/warranty-notice-2026-12-26/report.md`.
+
 ## Session 2026-12-24 (FWBer main) - v2.3.164: multi-party Stage 1 — relationship units + consent core
 
 **What shipped**

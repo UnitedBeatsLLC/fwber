@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.165] - 2026-12-26
+
+### Added
+- **No-warranty notice** (Robert's directive, Dec 26, 2026: the no-warranty license notice goes on everything pertaining to him, published). The site footer now carries the exact short form — "All software here is provided 'as is', without warranty of any kind." — as a link to the new public page `/legal/warranty`, whose body is the standard MIT warranty disclaimer reproduced verbatim, character for character. Pins: `lib/__tests__/warranty-notice.test.ts` asserts the exact short string + the `/legal/warranty` link in the footer source and the complete full-text string in the page source (frontend lib 88/88 on the cut tree: 85 baseline + 3 new). Main commit 8b352730, cherry-picked onto the v2.3.164 release line as 32f3c9cd. Frontend only — no backend changes, no backend restart in this release.
+- **The site footer reaches production for the first time.** The cross-links footer (main commit d52f6f2f, Dec 19–20, 2026: `components/SiteFooter.tsx` rendered from the root layout on every route, signed-out included — a plainly visible "Family" link group: United Beats Technology Company, United Core / AngelAgent, HyperNexus, bob's game, Robert Pelloni — plus the ratified Brand Standard attribution "Operated by United Beats LLC", owed since Dec 8) was built on main but never rode a release cut; production at v2.3.164 had no footer component at all (verified against the live homepage). This release cherry-picks it onto the release line (e4468740) under the warranty commit, because the warranty short form lives in that footer — the Dec 19 live-pass list (signed-out homepage, /dashboard, /login) is discharged by Bobbi's signed-out verification of this release. Evidence: `~/workspace/fwber-work/mining/warranty-notice-2026-12-26/report.md`.
+
 ## [2.3.164] - 2026-12-24
 
 ### Added

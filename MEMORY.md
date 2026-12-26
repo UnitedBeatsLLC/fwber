@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.164 "Multi-party Stage 1: relationship units + consent core — units form only on unanimous member consent, dissolve on any withdrawal"
+## Current Version: 2.3.165 "No-warranty notice: footer short form on every route, full disclaimer at /legal/warranty — and the site footer itself (family cross-links + United Beats LLC attribution) reaches production for the first time"
 
 **Last Updated:** 2026-12-10
 
