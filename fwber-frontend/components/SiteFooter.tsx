@@ -11,6 +11,13 @@ const FAMILY_LINKS = [
   { href: 'https://robertpelloni.com', label: 'Robert Pelloni' },
 ] as const
 
+// No-warranty notice (Robert's directive, Dec 26, 2026): the short form
+// rides the site footer on every route, signed-in and out, and links to
+// the full disclaimer text at /legal/warranty. Both strings are pinned
+// verbatim by lib/__tests__/warranty-notice.test.ts.
+const WARRANTY_NOTICE_SHORT =
+  "All software here is provided 'as is', without warranty of any kind."
+
 export default function SiteFooter() {
   return (
     <footer className="border-t border-border py-8">
@@ -34,6 +41,14 @@ export default function SiteFooter() {
           </div>
         </nav>
         <p className="text-xs text-muted-foreground">Operated by United Beats LLC</p>
+        <p className="text-xs text-muted-foreground">
+          <Link
+            href="/legal/warranty"
+            className="underline-offset-2 transition-colors hover:text-foreground hover:underline"
+          >
+            {WARRANTY_NOTICE_SHORT}
+          </Link>
+        </p>
       </div>
     </footer>
   )
