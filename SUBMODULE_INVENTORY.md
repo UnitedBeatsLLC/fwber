@@ -1,13 +1,13 @@
-# Submodule Inventory — FWBerLLC/fwber
+# Submodule Inventory — UnitedBeatsLLC/fwber
 
 > **Last Updated:** 2026-11-12
 > **Root Version:** 2.3.61
 
-Monorepo layout — zero nested `.gitmodules` inside `fwber` (tracked as a single git repository at `https://github.com/FWBerLLC/fwber.git`, with automatic GitHub redirect from `https://github.com/robertpelloni/fwber.git` and historical fork parent `git@github.com:fwber-code/fwber.git`).
+Monorepo layout — zero nested `.gitmodules` inside `fwber` (tracked as a single git repository at `https://github.com/UnitedBeatsLLC/fwber.git`, with automatic GitHub redirect from `https://github.com/robertpelloni/fwber.git` and historical fork parent `git@github.com:fwber-code/fwber.git`).
 
 | # | Component | Path | Branch | Version | Remote | Status |
 |---|-----------|------|--------|---------|--------|--------|
-| 1 | fwber (root) | `.` | `main` | `v2.3.61` | `FWBerLLC/fwber` (`robertpelloni/fwber`) | clean, synced |
+| 1 | fwber (root) | `.` | `main` | `v2.3.61` | `UnitedBeatsLLC/fwber` (`robertpelloni/fwber`) | clean, synced |
 | 2 | fwber-backend-ts | `fwber-backend-ts/` | *(root)* | `2.3.61` | *(same repo)* | active, port `4003` (PM2) |
 | 3 | fwber-frontend | `fwber-frontend/` | *(root)* | `2.3.61` | *(same repo)* | active, port `3000` (PM2) |
 | 4 | fwber-geo | `fwber-geo/` | *(root)* | `0.99.1` | *(same repo)* | active, port `8081` (`systemd`) |

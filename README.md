@@ -99,5 +99,5 @@ See `SETUP_GUIDE.md` and `DEPLOY.md` for full setup and deployment details.
 ## Links
 
 - Live site: https://fwber.online
-- Source repo (this repo): FWBerLLC/fwber — active fork of fwber-code/fwber
+- Source repo (this repo): UnitedBeatsLLC/fwber — active fork of fwber-code/fwber
 - License: MIT (see `LICENSE`)
