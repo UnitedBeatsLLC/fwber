@@ -1,3 +1,12 @@
+## Session 2026-12-30 (FWBer main) - v2.3.169: Avatar Phase 1 (the 167 payload) + R2 discovery pool fix
+
+**What shipped**
+- **Board item 47 executed** (Robert, main, Dec 30, 2026 ~11:29 EST, verbatim: "47 resume and deploy on hetzner, item 2 fold in"). The v2.3.167 deploy gate cleared by his word. **Item-2 mapping:** "item 2" = **R2, the discovery pool truncation fix** — item 2 of the lane's numbered recommendations queue main adjudicated Dec 29 (R1 = Avatar Phase 1 = the 167 payload itself; R2 = the pool fix). It mapped cleanly and is folded into this release.
+- **Release shape:** the `release-v2.3.167` tag (760fa18b) was **never deployed verbatim** — production advanced to v2.3.168 first — so this release is a fresh cut on top of the 168 tree (78fcd1f2): the seven Phase 1 cherry-picks from the 167 cut (44874b52, 7daf96bf, da0749f6, 89512811, 2c284e3d, 8e4d7064, 80831c59) + the R2 fix (main bf4e593f → cherry-pick f03cb91c) + this bump. Zero cherry-pick conflicts. Marker checks: PhotoRevealGate keeps `isOwner` ×8, profile/[id] keeps `isSelf` ×4, matches.ts keeps CompatibilityService + the Phase 1 `ai_photos` split + the R2 full-pool query. Diff vs 168 = exactly the Phase 1 file set + the R2 test (23 files); 168's meta description + landing line untouched.
+- **Avatar Phase 1** (details in CHANGELOG [2.3.169]): SQL 0002 applied in the window; backfill dry-run → apply in the window; metering stays OFF (no `AVATAR_GENERATION_METERING_ENABLED` set anywhere — R2 numbers unruled).
+- **R2 fix:** `GET /api/matches` pool query no longer truncates (`take: limit * 5, skip: offset` removed); the full eligible pool is scored and ranked before pagination (`slice(offset, offset + limit)`); response shape unchanged. Pins in `tests/MatchesDiscoveryPool.test.ts` (3; all fail against the pre-fix code).
+- **Deploy:** rollback tag `rollback/pre-deploy-v23169-78fcd1f2`; window order: SQL 0002 → npm ci → prisma generate → box tsc → backfill dry-run/apply → deploy-frontend.sh → backend restart LAST → pm2 save. Evidence: `~/workspace/fwber-work/mining/release-v23169-2026-12-30/report.md`.
+
 ## Session 2026-12-30 (FWBer main) - v2.3.168: item 7 — real meta description + pre-gate landing line
 
 **What shipped**

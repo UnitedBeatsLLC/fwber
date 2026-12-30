@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.168 "Item 7: real meta description + server-rendered pre-gate landing line — 'FWBer — an 18+ consent-first social web app'"
+## Current Version: 2.3.169 "Avatar Phase 1 ships (safety/storage/review pipeline, SQL 0002, AI photo_type backfill; metering dormant) + R2 discovery pool fix — full eligible pool scored before pagination"
 
 **Last Updated:** 2026-12-10
 

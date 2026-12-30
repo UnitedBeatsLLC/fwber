@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.169] - 2026-12-30
+
+### Added
+- **Avatar Phase 1 — safety / storage / review pipeline** (the v2.3.167 payload, approved as recommendation R1 under Robert's Dec 29 recommendations authority; the release-v2.3.167 tag was built and gated on Dec 29 but never deployed verbatim — production advanced to v2.3.168 first — so the payload ships here, on top of the 168 tree, under board item 47, Robert's Dec 30 ruling "resume and deploy on hetzner, item 2 fold in"). Job safety/storage/review columns + additive SQL 0002 (`avatar_generation_jobs`: safety_verdict, safety_detail, output_sha256, review_decision, reviewed_at, token_charge_id); Stage 5 prompt-safety screening at queue admission (minor references hard-blocked → `safety_blocked`) + provider safety signals recorded + a DORMANT token-metering hook (`AVATAR_GENERATION_METERING_ENABLED` default OFF — not set in this release; R2 metering numbers remain unruled); Stage 6 download-and-mirror storage (cloud outputs are downloaded, SHA-256 recorded, EXIF stripped, thumbnailed — no hot-links persisted); photo-mode generations land in `safety_review` (human-review hold) and completed generations land `awaiting_review` — approval promotes a photo to the profile in a single transaction; new generations are typed `photo_type='ai'`, private, non-primary, and AI photos never satisfy photo verification; `AiGeneratedBadge` across gallery/profile/matches surfaces; backfill artifact `scripts/backfill-ai-photo-type.ts` (dry-run default) reclassifies metadata-marked historical AI photos in the deploy window. Cherry-picks from the 167 cut: 44874b52, 7daf96bf, da0749f6, 89512811, 2c284e3d, 8e4d7064, 80831c59 (themselves cherry-picks of main 76bfc72c…05d08b82).
+
+### Fixed
+- **Discovery pool truncation (R2 — "item 2" of board item 47).** `GET /api/matches` fetched its candidate pool with `take: limit * 5, skip: offset` — a DB-order slice taken BEFORE scoring — so eligible members positioned beyond the slice could never surface at any page size (Dec 23, 2026 validation-prep finding: the platform's two newest accounts were invisible to each other at default limits). The pool query now fetches the full eligible set (exclusions unchanged: self + existing matches in the where clause, requested filters applied as before), scores and ranks it, and only then paginates with `slice(offset, offset + limit)`. Response shape unchanged (`{matches, total}`). Main commit bf4e593f, cherry-picked as f03cb91c. Pins: `tests/MatchesDiscoveryPool.test.ts` (3 new; Prisma-emulating mock — all three fail against the pre-fix code).
+
 ## [2.3.168] - 2026-12-30
 
 ### Changed
