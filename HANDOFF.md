@@ -1,3 +1,11 @@
+## Session 2026-12-29 (FWBer main) - v2.3.167: Avatar pipeline Phase 1 ships (safety / storage / review gate)
+
+**What shipped**
+- **Avatar Phase 1** (main 76bfc72c…05d08b82, built Dec 19, 2026; cherry-picked onto the v2.3.166 line as ad16f3d4…52f87b5d; approved as recommendation R1 under Robert's Dec 29 authority). Stage 5 prompt screen (minor references hard-block at queue admission) + provider safety signals + `safety_review` human hold for photo-mode jobs with a moderator decision endpoint; Stage 6 download-and-mirror storage (SHA-256, EXIF strip, local files only — no hot-linked outputs); new generations classified `photo_type: 'ai'`, held private/non-primary in `awaiting_review`; Stage 7/8 single-transaction approve → avatar set, reject keeps output private, photo-API promotion of unapproved AI photos refused (409); `AiGeneratedBadge` on Studio/photos/profile/PhotoRevealGate surfaces; AI photos never satisfy verification and are split from real photos in match responses. SQL `0002_avatar_phase1_safety_storage_review` applied in-window before the backend restart; backfill `scripts/backfill-ai-photo-type.ts` run in-window (dry-run first, counts in the evidence report).
+- **Metering stays DORMANT**: `AVATAR_GENERATION_METERING_ENABLED` / `AVATAR_GENERATION_TOKEN_PRICE` NOT set — Robert's R2 numbers are unruled; generation stays free under the Phase 0 rate limits.
+- **Verification on the release tree** — backend jest 87 suites / 800 tests, backend tsc clean, frontend lib 88/88, frontend tsc clean, `next build` clean (counts + live pass in `~/workspace/fwber-work/mining/avatar-phase1-release-2026-12-29/report.md`). Deploy: rollback tag `rollback/pre-deploy-v23167-6a44c579`; box SQL 0002 + `prisma generate` + `npm ci` before the backend restart; frontend via deploy-frontend.sh; pm2 save.
+- **Untouched**: the moderation driver remains narrow checks + provider signals only (no general driver claimed); Phase 2 (true reference-image generation) still gated on R1-as-ruled + R8 legal review.
+
 ## Session 2026-12-29 (FWBer main) - v2.3.166: fleet cleanup pass — repo-root archive + stale doc paths
 
 **What shipped**

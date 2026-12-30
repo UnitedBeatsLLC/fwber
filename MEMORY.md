@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.166 "Fleet cleanup pass: foreign DBs + stale root files archived in-repo, stale FWBerLLC repo paths in docs corrected to UnitedBeatsLLC — no code changes"
+## Current Version: 2.3.167 "Avatar Phase 1 ships: prompt safety screen + human review hold, download-and-mirror storage, AI photo classification + badge, atomic approve-to-avatar — metering dormant (R2 numbers unruled)"
 
 **Last Updated:** 2026-12-10
 

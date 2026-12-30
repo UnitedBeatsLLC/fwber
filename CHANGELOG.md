@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.167] - 2026-12-29
+
+### Added
+- **Avatar pipeline Phase 1 — safety, storage integrity, classification, review gate** (built Dec 19, 2026 on main as 76bfc72c…05d08b82; shipped here by cherry-pick onto the v2.3.166 release line; approved by main under Robert's Dec 29 recommendations authority, R1). Prompt screening at queue admission hard-blocks explicit minor references (`safety_blocked`, no provider call); provider-native safety signals are recorded per job; reference-input (photo-mode) jobs land in `safety_review` and require a moderator decision before they can proceed. Provider outputs are downloaded and mirrored server-side (SHA-256 recorded, EXIF stripped, real dimensions, local thumbnail) — no new generation persists a hot-linked provider URL. New generations are classified `photo_type: 'ai'`, land private and non-primary in `awaiting_review`, and are promoted only by the single-transaction approve endpoint (job → avatar set atomically); direct photo-API promotion of an unapproved AI photo is refused (409). `AiGeneratedBadge` marks AI photos in the Studio, photos grid, profile grid, and PhotoRevealGate (which now receives the true classification instead of a hardcoded `'real'`); AI photos never satisfy photo verification and are split out of the real-photo set in match photo responses. Additive SQL `0002_avatar_phase1_safety_storage_review` applied in the deploy window, and the AI photo-type backfill (`scripts/backfill-ai-photo-type.ts`) run in-window (dry-run counts recorded first). **Token metering stays DORMANT** — `AVATAR_GENERATION_METERING_ENABLED` is not set; Robert's R2 numbers (free quota size, token price) are still unruled and no rate is invented. Evidence: `~/workspace/fwber-work/mining/avatar-phase1-release-2026-12-29/report.md`.
+
 ## [2.3.166] - 2026-12-29
 
 ### Changed
