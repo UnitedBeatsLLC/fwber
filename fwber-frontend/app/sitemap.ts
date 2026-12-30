@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next'
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://fwber.online'
+  const baseUrl = 'https://fwber.com'
   const now = new Date()
 
   // ── High-priority public pages ──

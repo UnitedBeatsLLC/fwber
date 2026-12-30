@@ -1,8 +1,8 @@
 Contact: security@fwber.online
-Contact: https://www.fwber.online/help/security
+Contact: https://fwber.com/help/security
 Preferred-Languages: en
-Canonical: https://www.fwber.online/.well-known/security.txt
-Policy: https://www.fwber.online/help/security
+Canonical: https://fwber.com/.well-known/security.txt
+Policy: https://fwber.com/help/security
 
 This policy is for reporting security vulnerabilities in the fwber platform.
 We appreciate responsible disclosure and will respond within 48 hours.

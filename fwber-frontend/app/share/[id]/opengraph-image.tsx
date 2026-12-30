@@ -71,7 +71,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
            `${userName}'s Vibe Check`}
         </div>
         <div style={{ display: 'flex', fontSize: 24, color: 'rgba(255,255,255,0.8)' }}>
-          See what AI thinks — fwber.online
+          See what AI thinks — fwber.com
         </div>
       </div>
     ),

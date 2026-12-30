@@ -70,7 +70,7 @@ export default function ReferralsPage() {
   const [applyCode, setApplyCode] = useState('');
   const [isApplying, setIsApplying] = useState(false);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.online');
+  const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.com');
 
   const { data: feed, isLoading } = useQuery({
     queryKey: ['referrals-page-feed'],

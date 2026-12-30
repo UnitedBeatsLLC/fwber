@@ -16,15 +16,15 @@
 // former JSON.stringify approach; avoids pi-lens security-pattern false positive.
 const WEBSITE_JSONLD =
   '{"@context":"https://schema.org","@type":"WebSite","name":"FWBer",' +
-  '"url":"https://fwber.online",' +
+  '"url":"https://fwber.com",' +
   '"description":"Privacy-first social network for dating, friends, and lifestyle matching.",' +
   '"potentialAction":{"@type":"SearchAction",' +
-  '"target":{"@type":"EntryPoint","urlTemplate":"https://fwber.online/search?q={search_term_string}"},' +
+  '"target":{"@type":"EntryPoint","urlTemplate":"https://fwber.com/search?q={search_term_string}"},' +
   '"query-input":"required name=search_term_string"}}'
 
 const ORGANIZATION_JSONLD =
   '{"@context":"https://schema.org","@type":"Organization","name":"FWBer",' +
-  '"url":"https://fwber.online","logo":"https://fwber.online/icons/icon-512x512.png"}'
+  '"url":"https://fwber.com","logo":"https://fwber.com/icons/icon-512x512.png"}'
 
 export default function JsonLd() {
   return (

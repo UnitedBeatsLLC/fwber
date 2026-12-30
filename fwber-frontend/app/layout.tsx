@@ -57,8 +57,8 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.online'),
-  title: 'fwber.online - Social Network - Join the Revolution in Social Networking',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.com'),
+  title: 'fwber.com - Social Network - Join the Revolution in Social Networking',
   description:
     'Social Network - Friends, Dating, Connect, Ads, Groups, Fun, Love, and More! Sign up now to get 50 Tokens for AI Avatars and 3 Days of Gold Premium! fwber is the definitive privacy-first social network for dating, friends, and lifestyle matching.',
   keywords: [
@@ -74,7 +74,7 @@ export const metadata: Metadata = {
     'ai avatars',
     'art',
   ],
-  authors: [{ name: 'fwber.online Team' }],
+  authors: [{ name: 'fwber.com Team' }],
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -86,24 +86,24 @@ export const metadata: Metadata = {
     apple: [{ url: '/icons/icon-192x192.png' }],
   },
   openGraph: {
-    title: 'fwber.online - Social Network - Free Tokens for AI Avatars & Gold Premium!',
+    title: 'fwber.com - Social Network - Free Tokens for AI Avatars & Gold Premium!',
     description:
       'Sign up today with a referral link to unlock 50 Tokens for custom AI Avatars and 3 Days of Gold Premium instantly. Experience the best in social networking.',
-    url: process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.online',
+    url: process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.com',
     type: 'website',
     locale: 'en_US',
     siteName: 'FWBer',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'fwber.online - Social Network - Get Free Tokens & Gold Premium!',
+    title: 'fwber.com - Social Network - Get Free Tokens & Gold Premium!',
     description:
       'Sign up today to unlock 50 Tokens for custom AI Avatars and 3 Days of Gold Premium instantly.',
   },
   alternates: {
     types: {
       'application/json+oembed': `${
-        process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.online'
+        process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.com'
       }/api/oembed`,
     },
   },

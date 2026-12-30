@@ -1,6 +1,6 @@
 /* TEAM */
-Name: fwber.online Team
-Site: https://www.fwber.online
+Name: fwber.com Team
+Site: https://fwber.com
 Location: Detroit, MI
 
 /* SITE */

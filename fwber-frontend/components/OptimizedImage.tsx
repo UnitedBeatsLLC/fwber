@@ -35,7 +35,7 @@ export default function OptimizedImage({
   onError,
 }: OptimizedImageProps) {
   // Legacy upload URLs pointing to decommissioned hosts — skip the network
-  // request entirely. Covers all retired domain spellings; fwber.online is live.
+  // request entirely. Covers all retired domain spellings; fwber.com is the live canonical domain.
   const isDeadHost = /https?:\/\/(?:www\.)?(?:api\.)?fwber\.(?:me|site)\//.test(src)
   const [isLoading, setIsLoading] = useState(!isDeadHost)
   const [hasError, setHasError] = useState(isDeadHost)

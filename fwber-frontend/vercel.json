@@ -8,7 +8,7 @@
     "NEXT_PUBLIC_REVERB_HOST": "fwber.online",
     "NEXT_PUBLIC_REVERB_PORT": "443",
     "NEXT_PUBLIC_REVERB_SCHEME": "https",
-    "NEXT_PUBLIC_APP_URL": "https://fwber.online"
+    "NEXT_PUBLIC_APP_URL": "https://fwber.com"
   },
   "regions": [
     "iad1"

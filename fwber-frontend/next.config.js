@@ -110,6 +110,8 @@ const nextConfig = {
       { protocol: 'https', hostname: 'api.fwber.online' },
       { protocol: 'https', hostname: 'fwber.online' },
       { protocol: 'https', hostname: 'www.fwber.online' },
+      { protocol: 'https', hostname: 'fwber.com' },
+      { protocol: 'https', hostname: 'www.fwber.com' },
       { protocol: 'https', hostname: '**.amazonaws.com' },
       { protocol: 'https', hostname: '**.cloudfront.net' },
       { protocol: 'https', hostname: 'oaidalleapiprodscus.blob.core.windows.net' },
