@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.165 "No-warranty notice: footer short form on every route, full disclaimer at /legal/warranty — and the site footer itself (family cross-links + United Beats LLC attribution) reaches production for the first time"
+## Current Version: 2.3.166 "Fleet cleanup pass: foreign DBs + stale root files archived in-repo, stale FWBerLLC repo paths in docs corrected to UnitedBeatsLLC — no code changes"
 
 **Last Updated:** 2026-12-10
 

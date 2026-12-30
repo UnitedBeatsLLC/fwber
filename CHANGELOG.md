@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.166] - 2026-12-29
+
+### Changed
+- **Fleet cleanup pass — repo-root hygiene, archive-first** (Robert's fleet-wide cleanup directive, Dec 29, 2026; main commit 088bc641, cherry-picked onto the v2.3.165 release line as 34e8116f). Foreign-project SQLite databases tracked at the repo root (`borg.db`, `catalog.db`, `hypernexus.db` — none of them FWBer data), the stale `audit-2026-03-28.jsonl` / `audit-2026-05-05.jsonl` logs, and the orphaned `CHANGELOG.md.new` were moved (git mv, history-preserving) to `archive/2026-12-29-cleanup/repo-root/`. On main, the Dec 19 drift one-off scripts (`peek-*.py` ×7, `wire-*.py` ×5) were archived the same way to `archive/2026-12-29-cleanup/root-scripts/` — those scripts exist only on main, so there was nothing to archive for them on this release line. Stale repo-path references `FWBerLLC/fwber` in README, SUBMODULE_INVENTORY, docs/SUBMODULE_DASHBOARD and docs/deployment/DEPLOYMENT_GUIDE now point at the canonical `UnitedBeatsLLC/fwber` (repo-path strings only; `FWBerLLC@gmail.com` addresses and CHANGELOG history untouched). **No code changes** — no behavior change; frontend rebuilt only to carry the tree state, no backend restart in this release. Evidence: `~/workspace/fwber-work/mining/cleanup-pass-2026-12-29/report.md`.
+
 ## [2.3.165] - 2026-12-26
 
 ### Added

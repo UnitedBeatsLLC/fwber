@@ -1,3 +1,10 @@
+## Session 2026-12-29 (FWBer main) - v2.3.166: fleet cleanup pass — repo-root archive + stale doc paths
+
+**What shipped**
+- **Archive-first repo cleanup** (Robert's fleet-wide cleanup directive, Dec 29, 2026; main commit 088bc641, cherry-picked as 34e8116f). `borg.db` / `catalog.db` / `hypernexus.db` (foreign-project SQLite DBs tracked at the fwber repo root), `audit-2026-03-28.jsonl`, `audit-2026-05-05.jsonl`, and `CHANGELOG.md.new` moved to `archive/2026-12-29-cleanup/repo-root/` via git mv. On main only, the Dec 19 drift `peek-*`/`wire-*` root scripts were archived to `archive/2026-12-29-cleanup/root-scripts/` (the release line never contained them). Doc repo-path strings `FWBerLLC/fwber` → `UnitedBeatsLLC/fwber` in README, SUBMODULE_INVENTORY, docs/SUBMODULE_DASHBOARD, docs/deployment/DEPLOYMENT_GUIDE; email addresses and history untouched. **No code changed.**
+- **Verification on the release tree** — counts in the evidence report (`~/workspace/fwber-work/mining/cleanup-pass-2026-12-29/report.md`). Deploy: rollback tag `rollback/pre-deploy-v23166-5c330554`; frontend via deploy-frontend.sh ONLY (no backend changes — no backend restart, no npm ci); pm2 save.
+- **Left alone, on record**: `lib/ab-testing.ts` (its `trackCTAClick` is still imported by the canon landing page — the variant half is dead, the module is not; removal needs Robert's word, already on his board), root `report.md` / `prompts.txt` / `prompt-cycle.txt` (touched Dec 26 — possible live inputs to an autonomous cycle using the checkout), `FWBerLLC@gmail.com` in backend `MAIL_FROM` default + contact page + webfinger repo URL (public-facing identity strings — Robert's call, listed as open questions in the cleanup report).
+
 ## Session 2026-12-26 (FWBer main) - v2.3.165: no-warranty notice + the site footer reaches production
 
 **What shipped**
