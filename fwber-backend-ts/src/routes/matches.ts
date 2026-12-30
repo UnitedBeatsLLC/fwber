@@ -69,7 +69,14 @@ router.get('/', authenticate, async (req: any, res) => {
     const prefMinAge = myPrefs?.age_min || 18;
     const prefMaxAge = myPrefs?.age_max || 99;
 
-    // Fetch more candidates than needed so we can score/filter
+    // Fetch the FULL eligible candidate pool. Scoring and ranking must run
+    // over every eligible member BEFORE pagination: the previous
+    // `take: limit * 5, skip: offset` sliced the pool in DB order before
+    // scoring, so eligible members positioned beyond that slice could never
+    // surface at any page size (Dec 23, 2026 validation-prep finding — the
+    // two newest accounts were invisible to each other at default limits).
+    // Eligibility itself is unchanged: the where clause still excludes self
+    // and existing matches, and requested filters still apply below.
     const candidates = await prisma.users.findMany({
       where: {
         id: { notIn: Array.from(excludeIds).map((id) => BigInt(id)) },
@@ -79,8 +86,6 @@ router.get('/', authenticate, async (req: any, res) => {
         user_profiles: true,
         photos: { where: { is_private: false }, orderBy: { is_primary: 'desc' as const }, take: 5 },
       },
-      take: limit * 5,
-      skip: offset,
     });
 
     // The viewer's own public photo count — needed when a candidate is the
@@ -156,10 +161,15 @@ router.get('/', authenticate, async (req: any, res) => {
       };
     });
 
-    // Sort by score descending
+    // Sort by score descending, THEN paginate the ranked list. (Offset
+    // previously skipped unscored rows in DB order inside the pool query;
+    // it now pages through the ranked result, which is the only ordering
+    // pagination can meaningfully apply to. First-page results — offset 0,
+    // the deck's initial load — are unchanged for any pool the old slice
+    // would have fully contained.)
     scored.sort((a, b) => b.compatibilityScore - a.compatibilityScore);
 
-    res.json({ matches: scored.slice(0, limit), total: scored.length });
+    res.json({ matches: scored.slice(offset, offset + limit), total: scored.length });
   } catch (error: any) {
     console.error('[Matches] Error fetching matches:', error.message);
     res.json({ matches: [], total: 0 });
