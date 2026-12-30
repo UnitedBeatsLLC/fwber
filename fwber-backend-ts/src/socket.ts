@@ -25,6 +25,8 @@ export function setupSocketIO(httpServer: any) {
       origin: [
         'https://www.fwber.online',
         'https://fwber.online',
+        'https://www.fwber.com',
+        'https://fwber.com',
         'http://localhost:3000',
       ],
       methods: ['GET', 'POST'],

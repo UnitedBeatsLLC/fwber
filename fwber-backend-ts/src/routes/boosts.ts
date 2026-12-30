@@ -165,8 +165,8 @@ router.post('/purchase', async (req, res) => {
           },
         ],
         mode: 'payment',
-        success_url: `${process.env.FRONTEND_URL || 'https://www.fwber.online'}/boosts?success=true`,
-        cancel_url: `${process.env.FRONTEND_URL || 'https://www.fwber.online'}/boosts?canceled=true`,
+        success_url: `${process.env.FRONTEND_URL || 'https://fwber.com'}/boosts?success=true`,
+        cancel_url: `${process.env.FRONTEND_URL || 'https://fwber.com'}/boosts?canceled=true`,
         metadata: {
           userId: userId.toString(),
           boostType: type,

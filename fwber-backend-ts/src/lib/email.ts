@@ -55,7 +55,7 @@ if (process.env.MAIL_HOST) {
 }
 
 const MAIL_FROM = process.env.MAIL_FROM || "FWBerLLC@gmail.com";
-const FRONTEND_URL = process.env.FRONTEND_URL || "https://www.fwber.online";
+const FRONTEND_URL = process.env.FRONTEND_URL || "https://fwber.com";
 
 /**
  * Send email using the best available method:

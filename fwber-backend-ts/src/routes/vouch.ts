@@ -6,7 +6,7 @@ const router = Router();
 
 router.post('/generate-link', authenticate, async (req: any, res) => {
   const code = req.user.referral_code || Math.random().toString(36).substring(2, 10);
-  res.json({ success: true, url: `https://www.fwber.online/vouch/${code}`, code });
+  res.json({ success: true, url: `https://fwber.com/vouch/${code}`, code });
 });
 
 router.get('/validate/:code', authenticate, async (req: any, res) => {

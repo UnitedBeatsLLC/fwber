@@ -8,7 +8,7 @@ const router = Router();
 router.use(authenticate);
 
 function getFrontendBase(): string {
-  const raw = process.env.FRONTEND_URL || 'https://fwber.online';
+  const raw = process.env.FRONTEND_URL || 'https://fwber.com';
   return raw.replace(/\/+$/, '');
 }
 

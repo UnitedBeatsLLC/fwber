@@ -119,8 +119,8 @@ router.post('/initiate', authenticate, async (req: any, res) => {
         },
       ],
       mode: 'payment', // Or 'subscription' if using Stripe products/prices
-      success_url: `${process.env.FRONTEND_URL || 'https://www.fwber.online'}/premium?success=true`,
-      cancel_url: `${process.env.FRONTEND_URL || 'https://www.fwber.online'}/premium?canceled=true`,
+      success_url: `${process.env.FRONTEND_URL || 'https://fwber.com'}/premium?success=true`,
+      cancel_url: `${process.env.FRONTEND_URL || 'https://fwber.com'}/premium?canceled=true`,
       metadata: {
         userId: userId.toString(),
         type: 'premium_upgrade',

@@ -223,7 +223,7 @@ router.get('/callback/:provider', async (req: Request, res: Response) => {
             }
         });
 
-        const frontendUrl = (process.env.FRONTEND_URL || 'https://fwber.online').replace(/\/+$/, '');
+        const frontendUrl = (process.env.FRONTEND_URL || 'https://fwber.com').replace(/\/+$/, '');
         return res.redirect(`${frontendUrl}/integrations?connected=${encodeURIComponent(provider)}`);
     } catch (err: any) {
         console.error('OAuth Exchange Error:', err.response?.data || err.message);

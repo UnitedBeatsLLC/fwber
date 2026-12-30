@@ -60,7 +60,7 @@ export const federatedHttp = {
           agent,
           headers: {
             Accept: acceptHeader,
-            'User-Agent': 'fwber-federation/2.3 (+https://fwber.online)',
+            'User-Agent': 'fwber-federation/2.3 (+https://fwber.com)',
           },
           timeout: 8000,
         },

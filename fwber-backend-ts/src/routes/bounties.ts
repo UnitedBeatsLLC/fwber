@@ -23,7 +23,7 @@ const router = Router();
 export const matchmakerRouter = Router();
 
 function getFrontendBaseUrl(): string {
-  return (process.env.FRONTEND_URL || 'https://fwber.online').replace(/\/+$/, '');
+  return (process.env.FRONTEND_URL || 'https://fwber.com').replace(/\/+$/, '');
 }
 
 function tryExtractViewerId(req: Request): bigint | null {

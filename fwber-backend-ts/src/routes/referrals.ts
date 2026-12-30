@@ -60,7 +60,7 @@ async function buildReferralSummary(userId: bigint) {
   });
 
   const code = user ? await ensureUserReferralCode(userId, user.referral_code) : '';
-  const appOrigin = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.online').replace(/\/$/, '');
+  const appOrigin = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.com').replace(/\/$/, '');
 
   // Query real Level-1 and Level-2 referral trees rather than synthetic ratios
   const level1Users = await prisma.users.findMany({

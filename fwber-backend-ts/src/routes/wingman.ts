@@ -37,7 +37,7 @@ function getOpenAI(): OpenAI {
     // OpenRouter is preferred; fall back to direct OpenAI when only that key exists.
     baseURL: process.env.OPENROUTER_API_KEY ? 'https://openrouter.ai/api/v1' : undefined,
     defaultHeaders: process.env.OPENROUTER_API_KEY ? {
-      'HTTP-Referer': 'https://www.fwber.online',
+      'HTTP-Referer': 'https://fwber.com',
       'X-Title': 'fwber',
     } : undefined
   });
