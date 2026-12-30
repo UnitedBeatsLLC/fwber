@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.166 "Fleet cleanup pass: foreign DBs + stale root files archived in-repo, stale FWBerLLC repo paths in docs corrected to UnitedBeatsLLC — no code changes"
+## Current Version: 2.3.168 "Item 7: real meta description + server-rendered pre-gate landing line — 'FWBer — an 18+ consent-first social web app'"
 
 **Last Updated:** 2026-12-10
 

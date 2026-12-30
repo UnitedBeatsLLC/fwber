@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.168] - 2026-12-30
+
+### Changed
+- **Landing meta description + pre-gate landing line** (cross-agent merged-improvements item 7, approved by Robert Dec 30, 2026 — previously the held landing/meta item). Crawlers and first-time visitors previously received only the title plus a version string: the meta description was keyword-stuffed promo copy, and the canonical landing's hero exists only after client hydration, so no descriptive line reached the served HTML. Now: `app/layout.tsx` metadata description is the item's exact line — "FWBer — an 18+ consent-first social web app" — and `app/page.tsx` renders the same line server-side above the canonical landing, so it is byte-present in the raw homepage HTML (verified live post-deploy). Main commit 2d07e009, cherry-picked onto the v2.3.166 release line as 6ade6719. Pins: `lib/__tests__/landing-meta.test.ts` (2 new; frontend lib 90/90 on the cut tree). No other copy changes — title unchanged, Variant A remains sole canon, openGraph/twitter copy untouched. Frontend only — no backend changes, no backend restart in this release. Evidence: `~/workspace/fwber-work/mining/item7-meta-landing-2026-12-30/report.md`.
+
 ## [2.3.166] - 2026-12-29
 
 ### Changed
