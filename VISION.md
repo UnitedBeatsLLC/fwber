@@ -1,8 +1,15 @@
 # VISION.md — The Ultimate fwber Architecture & Philosophy
 
-> **Last Updated:** 2026-11-15
-> **Version:** 2.3.128 (Trust Score widget)
+> **Last Updated:** 2026-12-29
+> **Version:** production 2.3.166
 > **Goal:** To serve as the definitive North Star for all human and AI agents working on the fwber project.
+>
+> **Editorial note (Dec 29, 2026 docs rewrite):** the philosophy and the
+> Five Pillars below are Robert's text and stand as written — Pillar 5 in
+> particular is a ruling, not a draft. Factual claims elsewhere in this
+> file (stack, feature maturity) were corrected to the Dec 2026 verified
+> record; where this vision describes the horizon rather than the present,
+> `PROJECT_STATUS.md` is the document of record for what is actually live.
 
 ---
 
@@ -25,9 +32,9 @@ fwber facilitates **intentional, real-world connections** through technology tha
 
 fwber is a bleeding-edge, high-performance platform capable of handling extreme concurrency in dense urban environments (festivals, conferences, downtowns).
 
-### The Modern Stack (v2.3.61)
-*   **Backend**: Node.js (ESM) / Express.js 5 / TypeScript 6 (`fwber-backend-ts`, port `4003`). High-concurrency API layer with strict Zod validation, Prisma ORM, and shared on-box local LLM inference (`gemma-4-heretic` via Ollama, `AI_PREFER_LOCAL=true`) with multi-provider cloud fallback.
-*   **Real-time**: Socket.io (`ws.fwber.online`) for bidirectional communication (Chat, Typing, Nudges, Local Pulse, Emotional Auras).
+### The Modern Stack (current, Dec 2026)
+*   **Backend**: Node.js (ESM) / Express.js 5 / TypeScript (`fwber-backend-ts`, port `4003`). High-concurrency API layer with strict Zod validation, Prisma ORM, and shared on-box local LLM inference (`gemma-4-heretic` via Ollama, `AI_PREFER_LOCAL=true`) with multi-provider cloud fallback. FWBer is all-TypeScript; the Laravel/PHP backend was deleted in April 2026.
+*   **Real-time**: Socket.io via the apex (`wss://fwber.online/socket.io/`) for bidirectional communication (Chat, Typing, Nudges, Local Pulse, Emotional Auras). The `ws.fwber.online` subdomain is idle.
 *   **Database**: MySQL + Redis on Hetzner (`5.161.250.43`) with Prisma-driven schema management and automated nightly backups (`/var/backups/fwber/`).
 *   **Frontend**: Next.js 16.4.3 (React 19.3.1, standalone output on port `3000` at `fwber.online`) utilizing App Router Server Components, PWA capabilities, glassmorphism/particle UI, and TailwindCSS.
 *   **Mobile**: React Native 0.83 / Expo 55 (`mobile/`) with Expo Router and NFC hardware tap integration.
@@ -40,6 +47,16 @@ fwber is a bleeding-edge, high-performance platform capable of handling extreme 
 ---
 
 ## 🔮 3. The Feature Horizon
+
+> State check (Dec 29, 2026): the lists below mix shipped features with
+> horizon items. Verified live today: AI avatars (consent-gated job
+> pipeline, Phase 0; Phase 1 built, undeployed), relationship tiers and
+> photo reveals (message-count-based), the FWB token economy, E2E-encrypted
+> chat, Local Pulse, and multi-party relationship units (Stage 1). Not
+> verified as live product features: ZK-identity verification (the
+> moderation driver still reports `mock` and photo verification
+> auto-approves), Safe Walk tracking, panic buttons, BLE hardware tokens,
+> and AR navigation. `PROJECT_STATUS.md` governs.
 
 ### Currently Realized (Phase 1-4)
 - **Identity & Discovery**: AI Avatars, ZK-Identity Verification (Anti-Catfish), Local Pulse feed.

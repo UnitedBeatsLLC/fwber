@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** The generation path below targets the deleted PHP backend (`fwber-backend`, port 8000, PHP controllers). Whether the TypeScript backend serves an equivalent docs UI has not been verified in the Dec 2026 passes; do not cite the production URL below as live. Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # API Reference
 
 The fwber API documentation is automatically generated from the codebase using OpenAPI (Swagger) annotations.

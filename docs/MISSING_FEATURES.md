@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This Jan 2026 inventory catalogs the PHP backend (`fwber-backend/app/Models/...`, PHP migrations) that was deleted in April 2026. Feature maturity today is graded in `docs/FEATURE_STATUS_MATRIX.md` (rewritten Dec 29, 2026). It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Missing Features Inventory
 
 **Generated:** January 9, 2026  

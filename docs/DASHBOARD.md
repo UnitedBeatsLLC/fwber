@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This registry (v0.3.10, Dec 2025) describes the PHP-era layout (`fwber-backend/` Laravel 12 submodule). The current registry is `docs/SUBMODULE_DASHBOARD.md` (rewritten Dec 29, 2026). Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # Project Dashboard & Submodule Registry
 
 **Last Updated:** December 26, 2025

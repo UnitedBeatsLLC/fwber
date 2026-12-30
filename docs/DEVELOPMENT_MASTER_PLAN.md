@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This plan's stack table (Laravel 12, Laravel Reverb + Echo, React 18) describes the PHP era. The PHP backend was deleted in April 2026; the current stack is Next.js 16 + Express/TypeScript + Socket.io. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # FWBER Development Master Plan
 
 **Version:** v0.3.25 → v0.3.26  

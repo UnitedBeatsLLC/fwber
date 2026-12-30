@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This checklist's Laravel sections (route/config/view caching, Laravel scheduler cron, Echo Server/Reverb) describe the deleted PHP stack. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # fwber Deployment & Production Readiness Checklist
 
 This checklist ensures that both the frontend and backend are fully prepared for production deployment. Use this before any production release.

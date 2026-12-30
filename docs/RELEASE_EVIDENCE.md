@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This is release evidence from the PHP era (it cites Laravel Sanctum and Laravel Reverb as the live auth/realtime). Both were retired with the PHP backend in April 2026. Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # Release Evidence (v0.5.0-beta)
 
 *Last Updated: 2026-03-07*

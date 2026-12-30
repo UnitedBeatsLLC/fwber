@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** DreamHost configuration for the retired PHP deployment; nothing in the current stack runs there. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # DreamHost Shared Hosting Configuration Guide
 
 This guide provides specific instructions for configuring fwber on DreamHost Shared Hosting, where you do not have `sudo` access or `supervisor`/`systemd` for background processes.

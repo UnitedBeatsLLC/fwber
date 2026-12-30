@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This records the Dec 26, 2025 Mercure → Pusher migration inside the PHP stack. The realtime history since: Pusher → Laravel Reverb (PHP era) → Socket.io on the TypeScript backend (current; via the apex, `wss://fwber.online/socket.io/`). It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Migration from Mercure to Pusher
 
 **Date:** December 26, 2025

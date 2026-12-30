@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** DreamHost hosted the retired PHP deployment. Nothing deploys to DreamHost in the current era. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Deploying fwber to DreamHost (Legacy Reference)
 
 > **Status:** Legacy reference only. Do not treat this as the preferred production path for the active fwber stack.

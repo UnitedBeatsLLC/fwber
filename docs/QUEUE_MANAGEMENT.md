@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** FWBer does not use Laravel Queues or Horizon — the PHP backend was deleted in April 2026. The current background-work mechanism is the TypeScript backend's DB-backed job spine (avatar generation: leases/heartbeats, dead-lettering; see `CHANGELOG.md` v2.3.151). No general-purpose queue broker exists in the repo today. Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # Queue Management Strategy
 
 ## Overview

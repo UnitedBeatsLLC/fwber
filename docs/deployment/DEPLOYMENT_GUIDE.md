@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This guide installs Laravel Sanctum with `php artisan` — the PHP backend was deleted in April 2026 and there is nothing to install it into. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # fwber Deployment Guide
 
 Complete guide for deploying fwber in local development, staging, and production environments.

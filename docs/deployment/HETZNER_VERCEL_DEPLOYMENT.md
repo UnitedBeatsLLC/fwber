@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This describes the retired hybrid topology (Vercel frontend + Laravel backend). The frontend has run on the Hetzner box, not Vercel, throughout the current era. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Deploying fwber to Hetzner + Vercel
 
 This document replaces the old DreamHost-first recommendation for current production planning.

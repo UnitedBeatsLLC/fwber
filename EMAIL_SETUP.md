@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This guide's routes are dead ends: DreamHost SMTP is not part of the current deployment, and 'Resend not configured' is stale. Current mail state is summarized in `SETUP_GUIDE.md` (rewritten Dec 29, 2026). Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # Email Setup Guide for fwber
 
 ## Current Status

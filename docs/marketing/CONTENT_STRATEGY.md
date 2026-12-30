@@ -1,3 +1,5 @@
+> **Dated snapshot (noted Dec 29, 2026):** this playbook's 'Current State' and stack lines (Laravel 12 / PHP 8.4, Pusher/Echo, founder-only user count) describe an earlier era. FWBer is all-TypeScript in production at v2.3.166, and its user/revenue state of record is the root `PROJECT_STATUS.md` (no paying customers; $0 revenue to date). Treat the strategy content as the marketing lane's historical playbook.
+
 # FWBER CONTENT STRATEGY & USER ACQUISITION PLAYBOOK
 
 ## Executive Summary

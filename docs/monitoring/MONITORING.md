@@ -1,3 +1,5 @@
+> ⚠️ **PARTLY SUPERSEDED (Dec 29, 2026).** The Laravel/PHP Sentry setup sections below are dead — the PHP backend was deleted in April 2026. Sentry's DSN was wired for the TypeScript stack in v2.3.100. Current state: `PROJECT_STATUS.md`, `SETUP_GUIDE.md`.
+
 # Monitoring and Observability Setup
 
 Comprehensive guide for production monitoring with multiple service options.

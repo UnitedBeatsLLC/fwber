@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This setup runs the deleted PHP stack in Docker (Laravel API service, queue worker, Mailhog). The TypeScript stack does not deploy this way. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Docker Development Environment Setup
 
 This guide explains how to use Docker Compose to run the entire fwber development environment.

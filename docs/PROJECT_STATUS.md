@@ -1,58 +1,28 @@
-# Project Status - fwber
+# Project Status — fwber
 
-**Current Version:** 1.0.2 "Launch Patch"  
-**Status:** 🟢 STABLE / DEPLOYED  
-**Last Updated:** March 28, 2026
+**Current Version:** 2.3.166 (production)
+**Status:** 🟢 LIVE at https://fwber.online
+**Last Updated:** 2026-12-29
 
----
+> This file is a pointer, not a second source of truth. The current-state
+> document of record is the root **`PROJECT_STATUS.md`** (platform
+> snapshot, test state, what's live, what's built-but-not-live, known
+> defects, open rulings). The previous content here — a March 2026
+> "v1.0.2 Launch Patch" snapshot from the PHP era, with `ws.fwber.online`
+> marked "Connected" — was stale in every particular and is preserved in
+> git history.
 
-## 🚀 Deployment Status
+## Snapshot (Dec 29, 2026)
 
 | Environment | Version | Status | URL |
 | :--- | :--- | :--- | :--- |
-| **Production (Web)** | 1.0.2 | 🟢 Active | https://www.fwber.online |
-| **Production (API)** | 1.0.2 | 🟢 Healthy | https://api.fwber.online |
-| **Real-time (WS)** | 1.0.2 | 🟢 Connected | wss://ws.fwber.online |
-| **Geo-Screener** | 1.0.2 | 🟢 Online | Internal (Rust) |
+| Production (Web) | 2.3.166 | 🟢 Active | https://fwber.online |
+| Production (API) | 2.3.166 | 🟢 Active | https://api.fwber.online |
+| Real-time (Socket.io) | 2.3.166 | 🟢 Active via the apex | wss://fwber.online/socket.io/ (`ws.fwber.online` is idle) |
+| Geo service | — | ⚪ Running on-box, no product callers | internal :8081 (`geo.fwber.online` is NXDOMAIN) |
+| Staging | — | ⚠️ Exists, but its `/api` proxies to the **production** backend | https://staging.fwber.online |
 
----
-
-## ✅ Completed Milestones (Recent)
-
-### Phase 4C: Connectivity & Federation
-- **[DONE]** Resolved "Double API" URL prefixing.
-- **[DONE]** Fixed `X-Content-Type-Options: nosniff` blocking CSS assets.
-- **[DONE]** Implemented ActivityPub `WebFinger` discovery and follow storage.
-- **[DONE]** Created **Global Federation Gateway** UI with Followers/Following management.
-- **[DONE]** Fixed `401 Unauthenticated` masking.
-
-### Phase 5A: AI & Performance
-- **[DONE]** **Rust Geo-Screener Integration**: Production now uses Rust for spatial indexing.
-- **[DONE]** **Scientific Nemesis**: Launched the psychological rival finder in the AI Arcade.
-- **[DONE]** **Animated Cosmic Match**: High-fidelity celestial visualization with Framer Motion.
-- **[DONE]** **Merchant Hub Integration**: Role-based access to B2B dashboard and analytics.
-
----
-
-## 🚧 Active Development (Phase 5B)
-
-- **[DONE]** **ActivityPub Inbox/Outbox UI**: Developing the feed for federated interactions.
-- **[DONE]** **Merchant Onboarding**: Refining the business registration flow.
-- **[DONE]** **AI Wingman Proactive Nudges**: Wiring the "Smart Suggestion" engine into active chats.
-- **[DONE]** **E2E Encryption Key Rotation**: Automating key lifecycle management in the UI.
-
-### Phase 6: Ecosystem Polish & Scale (Upcoming)
-- **[DONE]** Comprehensive user sentiment and engagement analysis
-- **[DONE]** Advanced AI match probability tuning
-- **[DONE]** Finalize multi-region load balancing
-
----
-
-## 📈 Vital Metrics (Live)
-- **API Response Time**: < 120ms (Avg)
-- **Spatial Query Latency**: < 3ms (Rust)
-- **Error Rate**: < 0.05% (Post-v0.99.6)
-- **Active WebSocket Conns**: 1,500+
-
----
-*Note: This status report is updated automatically by the engineering team. Build refreshed at March 28, 2026.*
+Headlines: 18+ DOB gate live and verified · one UI (modes deleted) ·
+multi-party Stage 1 live · avatar Phase 0 live, Phase 1 built-not-deployed ·
+friends surface broken with Robert's ruling open · no paying customers,
+$0 revenue to date. Full detail in the root `PROJECT_STATUS.md`.

@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** A fix for the retired DreamHost/PHP deployment; Composer is not part of the current stack. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Fixing "Composer Not Found" on DreamHost
 
 If you see `[ERROR] Required command 'composer' not found` when running `deploy.sh`, it means Composer is not in your global system `$PATH`. This is common on shared hosting.

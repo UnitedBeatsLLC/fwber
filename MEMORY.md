@@ -1,8 +1,38 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.151 "One UI: parity mode removed, all features shown; gated session survives reload"
+## Current Version: 2.3.166 (production, Dec 29, 2026)
 
-**Last Updated:** 2026-12-10
+**Last Updated:** 2026-12-29 (documentation rewrite)
+
+### Corrections to older observations below (Dec 29, 2026)
+
+The dated observations are kept as written; three of their claims are
+superseded and are corrected here so nobody builds on them:
+
+- **Domains:** it was **fwber.me** that was retired as the primary domain
+  on 2026-10-22 (it now 301-redirects); `fwber.online` is and remains the
+  canonical domain. Any line below saying "fwber.online retired" has the
+  two domains swapped. Current subdomain state: `api.fwber.online`
+  load-bearing; `ws.fwber.online` idle (sockets use the apex);
+  `geo.fwber.online` NXDOMAIN (the geo service runs on-box but has no
+  product callers).
+- **Sentry:** the v2.3.88 observation ("DSN currently unset, Sentry
+  intentionally dark") is stale — the DSN was wired on the box in
+  v2.3.100.
+- **Stack:** FWBer is all-TypeScript. References below to the PHP backend
+  are historical (deleted April 2026).
+
+### State since the last observation (Dec 2026, summary)
+
+Ages/DOB hard gate live (v2.3.147–154, deletion exempt) · parity/mode
+system deleted (v2.3.150) · avatar job spine live (v2.3.151), Phase 1
+built on main but undeployed (SQL 0002 unapplied, metering dormant,
+moderation driver still `mock`) · landing Variant A sole canon
+(v2.3.155) · two-account validation + fix trains (v2.3.156–157) ·
+self-deletion fixed for group creators (v2.3.163) · multi-party Stage 1
+live (v2.3.164) · footer + warranty live (v2.3.165) · cleanup +
+documentation rewrite (v2.3.166). Detail: `PROJECT_STATUS.md`,
+`CHANGELOG.md`, `HANDOFF.md`.
 
 ### Observations (2026-12-10 session, v2.3.141–144)
 

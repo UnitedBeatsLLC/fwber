@@ -1,47 +1,63 @@
 # Feature Flags
 
-This document outlines the feature flags used in the fwber application to gate functionality.
-Flags are managed via environment variables in the backend (`.env`) and frontend (`.env.local`).
+> **Rewritten 2026-12-29.** The previous version documented the PHP
+> backend's `fwber-backend/config/features.php` — that backend was
+> deleted in April 2026. This is the flag system as it actually exists in
+> the TypeScript stack.
 
-## Backend Flags (`fwber-backend/config/features.php`)
+## Backend flags (operator kill-switch)
 
-These flags control API endpoints and backend logic.
+The backend carries a 34-flag system persisted in the `autonomous_settings`
+table — one compact row per flag (`ff:<flag>` = `'true' | 'false'`; the
+255-char column width is why flags are stored per-key, never as one JSON
+blob). It is read and written through:
 
-| Flag | Environment Variable | Default | Description |
-|------|---------------------|---------|-------------|
-| `groups` | `FEATURE_GROUPS` | `true` | Enables Group creation, joining, and management. |
-| `photos` | `FEATURE_PHOTOS` | `true` | Enables Photo uploads and galleries. |
-| `proximity_artifacts` | `FEATURE_PROXIMITY_ARTIFACTS` | `true` | Enables the "Local Pulse" ephemeral feed. |
-| `chatrooms` | `FEATURE_CHATROOMS` | `false` | Enables global/topic-based chatrooms. |
-| `proximity_chatrooms` | `FEATURE_PROXIMITY_CHATROOMS` | `false` | Enables location-based chatrooms. |
-| `recommendations` | `FEATURE_RECOMMENDATIONS` | `false` | Enables the AI recommendation engine. |
-| `websocket` | `FEATURE_WEBSOCKET` | `false` | Enables real-time features (presence, typing, instant messaging). |
-| `content_generation` | `FEATURE_CONTENT_GENERATION` | `false` | Enables AI bio/post generation. |
-| `rate_limits` | `FEATURE_RATE_LIMITS` | `false` | Enables advanced rate limiting logic. |
-| `analytics` | `FEATURE_ANALYTICS` | `false` | Enables internal analytics tracking. |
-| `face_reveal` | `FEATURE_FACE_REVEAL` | `false` | Enables the progressive face reveal system. |
-| `local_media_vault` | `FEATURE_LOCAL_MEDIA_VAULT` | `false` | Enables the client-side encrypted media vault. |
-| `moderation` | `FEATURE_MODERATION` | `false` | Enables automated moderation tools. |
-| `media_analysis` | `FEATURE_MEDIA_ANALYSIS` | `false` | Enables AWS Rekognition integration for media safety. |
-| `ai_wingman` | `FEATURE_AI_WINGMAN` | `false` | Enables AI Roast, Hype, and conversation suggestions. |
-| `video_chat` | `FEATURE_VIDEO_CHAT` | `false` | Enables WebRTC video calling. |
+- `GET /api/config/features` — current flag state (also the public config
+  surface the frontend consumes: discovery, messaging, economy, and
+  safety features report their state here).
+- `PUT /api/config/features` — operator updates, persisted per flag.
 
-## Frontend Flags (`fwber-frontend/.env.local`)
+This system is the operator's kill-switch layer (show-all-features audit
+item A11). It is **not** a user-facing mode system: flags turn whole
+features on or off for everyone; they never hide features from some users
+behind a "Standard/Advanced" split. That split existed briefly as the
+parity mode system and was **deleted** in v2.3.150 under Robert's one-UI
+rule — its env vars (`NEXT_PUBLIC_UI_PARITY_MODE`,
+`NEXT_PUBLIC_SUPERIOR_MODE`) died with the module that read them. Do not
+reintroduce mode flags.
 
-These flags control UI elements and client-side logic.
+Driver selection rides the same store: e.g. `ff_driver:moderation`
+selects the moderation driver (`'aws' | 'google' | 'mock'`). **The
+production moderation driver currently reports `mock`** — photo
+verification auto-approves; treat verification claims accordingly.
 
-| Flag | Environment Variable | Description |
-|------|---------------------|-------------|
-| `client_face_blur` | `NEXT_PUBLIC_FEATURE_CLIENT_FACE_BLUR` | Enables client-side face blurring on upload. |
-| `face_reveal` | `NEXT_PUBLIC_FEATURE_FACE_REVEAL` | Shows the Face Reveal UI components. |
-| `local_media_vault` | `NEXT_PUBLIC_FEATURE_LOCAL_MEDIA_VAULT` | Shows the Media Vault in settings. |
+## Frontend flags (`NEXT_PUBLIC_FEATURE_*`)
 
-## How to Enable a Feature
+Three build-time flags gate frontend features. `NEXT_PUBLIC_*` values
+inline at build time, so they are set in the box's gitignored
+`fwber-frontend/.env.production` **before** the frontend build:
 
-1.  **Backend**: Add the variable to `fwber-backend/.env` (e.g., `FEATURE_AI_WINGMAN=true`).
-2.  **Frontend**: Add the variable to `fwber-frontend/.env.local` (e.g., `NEXT_PUBLIC_FEATURE_FACE_REVEAL=true`).
-3.  **Restart**: Restart the backend (Laravel) and frontend (Next.js) servers to apply changes.
+| Flag | Production state | Effect |
+|------|------------------|--------|
+| `NEXT_PUBLIC_FEATURE_LOCAL_MEDIA_VAULT` | `true` (since v2.3.150) | Local Media Vault at `/settings/vault` (browser-local IndexedDB) |
+| `NEXT_PUBLIC_FEATURE_FACE_REVEAL` | `true` (since v2.3.150) | Face Reveal UI |
+| `NEXT_PUBLIC_FEATURE_CLIENT_FACE_BLUR` | `true` (since v2.3.150) | Client-side video face blur |
 
-## Runtime Toggling
+All three were ruled SET in the Dec 18, 2026 show-all-features audit
+(A8/A9/A10) — they are enabled for all users, not tier-gated.
 
-Admin users can toggle features at runtime via the `/admin/settings` page. These changes are persisted in the database/cache and override the environment variables temporarily.
+## Other operational switches
+
+| Switch | State | Effect |
+|--------|-------|--------|
+| `AVATAR_GENERATION_METERING_ENABLED` | **off** (default) | Avatar generation metering hook (Phase 1). Stays off until Robert rules the R2 quota size and token price — do not invent numbers. |
+| `AI_PREFER_LOCAL` | `true` | Prefer the shared on-box Ollama LLM over cloud providers for AI features. |
+
+## How to change a flag
+
+1. **Backend flags:** use `/admin/settings` or `PUT /api/config/features`;
+   changes persist in `autonomous_settings` and take effect without a
+   deploy.
+2. **Frontend flags:** edit the box's `.env.production`, then rebuild and
+   redeploy the frontend — a restart alone does nothing for
+   build-time-inlined values.

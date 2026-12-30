@@ -1,11 +1,49 @@
 # ROADMAP.md — fwber Project Trajectory
 
-> **Current Version:** 2.3.130
-> **Last Updated:** 2026-12-03
+> **Current Version:** 2.3.166 (production, Dec 29, 2026)
+> **Last Updated:** 2026-12-29
 
 ---
 
-## 🗺️ High-Level Trajectory
+## December 2026 — where the trajectory actually is
+
+The phase list below is the historical record through v2.3.99. What has
+happened since, and what is next, in order:
+
+**Shipped (Dec 2026):**
+- **The 18+ ages regime (v2.3.147–154)** — DOB required at registration,
+  hard gate for DOB-less accounts, DOB immutable once set, every creation
+  path covered, account deletion exempt by Robert's ruling.
+- **One UI (v2.3.150)** — the parity/mode system deleted; one surface for
+  everyone. Standing rule: splits only case-by-case on Robert's ruling.
+- **Avatar pipeline Phase 0 (v2.3.151)** — consent-gated generation job
+  spine with honest provider labeling.
+- **Landing Canon A (v2.3.155)** — the A/B coin flip and Variant B retired;
+  one landing, carrying the ruled line "Join FWBer — no friend requests,
+  no rejection".
+- **Validation fix trains (v2.3.156–157)** — a full two-account validation
+  of every major feature, its defects fixed and re-verified.
+- **Multi-party Stage 1 (v2.3.164)** — relationship units + consent core.
+- **Footer + warranty (v2.3.165)** — Family cross-links, operator line,
+  no-warranty notice on every route.
+- **Cleanup + documentation (v2.3.166)** — repo de-junked; docs rewritten
+  to current state.
+
+**Next, in dependency order (see `TODO.md` for the full board):**
+1. **Robert's rulings** — friends surface vs Pillar 5; audit items A2–A6;
+   the drift behaviors. These gate the next two items.
+2. **Avatar Phase 1 release** — built on main; needs its deploy window
+   (SQL 0002 + backfill). Metering waits on the R2 numbers ruling.
+3. **The drift release** — ship-safe features (unmatch, DM unsend,
+   recommendations) once the behaviors above are ruled.
+4. **Multi-party Stage 2, then Stage 3** — party discovery/matching, then
+   the psychology/AI layer, on Robert's go-ahead. Design of record in the
+   lane's mining reports.
+5. **Avatar Phase 2** — true reference-image generation under R1 as
+   amended; gated on a real moderation driver (today's reports `mock`)
+   and the R8 legal-posture ruling.
+
+## 🗺️ High-Level Trajectory (historical, through v2.3.99)
 
 ### Phase 23: Pillar 5 Dead-Code Sweep & Geo Version Alignment (COMPLETED - v2.3.99)
 Removed the last pre-Pillar 5 friend-request frontend (`FriendRequestList.tsx` Accept/Decline component and the `lib/api/friends.ts` request helpers, both zero-importer), rewrote the Cypress friends spec against the interest/withdraw flow, and re-aligned the `fwber-geo` crate version (`2.3.96` → app `VERSION`) after live health showed the drift.

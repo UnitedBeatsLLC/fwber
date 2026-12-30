@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This guidance describes an in-progress migration to a Laravel 12 backend. That migration was abandoned; the project completed a different one — to the all-TypeScript stack (April 2026) — and the Laravel tree is archived under `ARCHIVE_v1_8_php_legacy/`. Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # WARP.md
 
 This file provides guidance to WARP (warp.dev) when working with code in this repository.

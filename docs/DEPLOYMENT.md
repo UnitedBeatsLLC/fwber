@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** This guide describes deploying the deleted PHP/Laravel backend (`fwber-backend`, `deploy.sh`, Laravel env). The PHP backend was deleted in April 2026; production is the all-TypeScript stack on the Hetzner box. It is kept for provenance only; do not follow it for the current deployment. Current state: root `DEPLOY.md` §0, `PROJECT_STATUS.md`, `HANDOFF.md`.
+
 # Production Deployment Guide
 
 **Status**: ✅ Phase 3 Complete - Ready for Production Configuration

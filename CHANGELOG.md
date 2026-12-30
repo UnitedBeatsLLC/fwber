@@ -1,5 +1,83 @@
 # Changelog
 
+## [2.3.166] - 2026-12-29
+
+### Changed
+- **Cleanup pass (repo hygiene, no behavior change)** - foreign-project SQLite databases (`borg.db`, `catalog.db`, `hypernexus.db`), stale audit logs, `CHANGELOG.md.new`, and the 12 Dec 19 drift one-off scripts (`peek-*.py`, `wire-*.py`) archived in-repo under `archive/2026-12-29-cleanup/`; stale `FWBerLLC/fwber` repo-path strings corrected to `UnitedBeatsLLC/fwber` in README, SUBMODULE_INVENTORY, and deployment docs. Frontend-only release; no backend restart. (Followed the same day by a full documentation rewrite on main: README, HANDOFF, TODO, PROJECT_STATUS, and the docs tree brought to current state.)
+
+## [2.3.165] - 2026-12-26
+
+### Added
+- **No-warranty notice on every route** (Robert's Dec 26, 2026 directive) - footer short form ("All software here is provided 'as is', without warranty of any kind.") on every page, linking to the full text at `/legal/warranty`.
+- **Site footer reaches production** - the Dec 19 cross-links footer (Family links: United Beats Technology Company, United Core / AngelAgent, HyperNexus, bob's game, Robert Pelloni; closing line "Operated by United Beats LLC") had lived only on main since Dec 19; this release ships it. Production had no footer at all before this version. Frontend-only release.
+
+## [2.3.164] - 2026-12-24
+
+### Added
+- **Multi-party Stage 1: relationship units + consent core** - `relationship_units`, members, invitations + per-member decisions, consent records, and per-member boundaries (SQL 0005 + 0006). A unit activates only on unanimous consent at the current consent version; an invitation decline deletes the invitation with no trace and no notification (Pillar 5); any member's pause removes the whole unit from discovery and only that member can unpause; withdrawal dissolves a 2-member unit outright (≥3-member units enter dissolving and re-form only on unanimous fresh consent at a new version). No member can remove another — the veto is structural. API at `/api/units` behind the DOB gate (no exempt-list change); one-UI surface at `/connections/units` plus a hub card. Formation state 404s outside the unit. Live pass 5/5.
+
+## [2.3.163] - 2026-12-24
+
+### Fixed
+- **Self-deletion works for group creators** - the deletion flow never disposed of `groups.created_by_user_id`, so any member who had created a group hit a foreign-key 500 *after* anonymization committed, leaving an anonymized zombie account. Created groups are now deleted with their creator before the user row; the anonymize write revokes tokens (`token_valid_after`), zeroes the wallet, and clears the referral code; the residue sweep covers the no-FK tables; photo files are unlinked post-commit. Proven live: a group creator deleted cleanly (pre-delete token → 401, group gone, files gone) and the Dec 24 QA zombie (user 334) was fully cleared.
+
+## [2.3.162] - never shipped
+
+- Version number reserved for multi-party Stage 1 during the Dec 24 release sequencing; Stage 1 shipped as 2.3.164. No 2.3.162 build exists.
+
+## [2.3.161] - 2026-12-24
+
+### Fixed
+- **Profile photo grid paints** - the direct avatar URL on `api.fwber.online` carries `cross-origin-resource-policy: same-origin`, so the browser blocked the cross-origin `<img>` load in `PhotoRevealGate` and its `onError` handler hid the image. The gate's direct branches now load through the same-origin image optimizer (which carries no CORP header). This closes the v2.3.158–161 grid investigation: the v2.3.159 attachment-disposition theory was empirically wrong and is corrected here in the record.
+
+## [2.3.160] - 2026-12-24
+
+### Fixed
+- **Aspect-ratio utilities restored** - the Tailwind v2-era `@tailwindcss/aspect-ratio` plugin (v0.4.2) suppressed Tailwind 3.4's core `aspect-*` utilities, so every `aspect-square`/`aspect-video` cell (11+ files, incl. the photo grid and PhotoUpload) collapsed to zero height. Plugin removed; `.aspect-square` is present in the production stylesheet again.
+
+## [2.3.159] - 2026-12-24
+
+### Changed
+- `PhotoRevealGate` passed `unoptimized` for SVG sources in its direct branches (the /photos gallery precedent), on the then-current diagnosis that the image optimizer's `Content-Disposition: attachment` blocked `<img>` rendering. The diagnosis was disproven by v2.3.161's header forensics (the hero paints through the same disposition header); the change itself was reverted by 2.3.161. Kept in the record as the investigation's middle step.
+
+## [2.3.158] - 2026-12-24
+
+### Fixed
+- **Owners no longer see visitor controls on their own profile** - `app/profile/[id]` now derives `isSelf`: the Pass/Like/Send Gift block is visitor-only, and `PhotoRevealGate` gained an `isOwner` pass-through (full visibility, no lock UI) instead of showing the owner their own photos as locked. Visitor rendering unchanged; no redirect.
+
+## [2.3.157] - 2026-12-23
+
+### Fixed
+- **Chat history actually loads** - the thread UI rendered only the socket store, `useWebSocket().loadConversationHistory` was a no-op stub, and RealTimeChat's own history fetch discarded every message; any reload emptied every conversation. Real loader + history mapper/merge shipped; socket sends now persist `is_encrypted` (live rows had ciphertext flagged false). (The v2.3.156 re-verification framed this as a regression; it was not — history had never loaded. Corrected here.)
+- **Council voting power = wallet balance** - the display computed `Math.max(1, liveBalance)` over a balance that collapsed to 0 when the wallet hook lost a token race, showing "1" against a server-side 163. Canonical `lib/wallet-balance.ts` resolver shipped.
+- Group detail emits the creator's name ("Created by QA Duo A", not a raw id); the notification bell no longer renders 1/1/1970 for NULL-timestamp rows; the Compatibility section hides on your own profile; deck cards show an ungated "% Match" badge from the canonical scorer; photo-unlock copy states the real (message-count) requirement.
+
+## [2.3.156] - 2026-12-23
+
+### Fixed
+- **Validation fix train 1** (from the Dec 23 two-account validation): gift history reads the real endpoints (counts/NaN/crash fixed; gift sends now notify the receiver) · `created_at` DB defaults + writer fixes (the "Invalid Date"/epoch class) + null-safe date formatting · **one canonical `CompatibilityService`** replaces four divergent score sources and invented subscores (the validated pair reads 99 everywhere; self → null) · messaging decrypts with the peer key (the sender's own messages no longer render "Failed to decrypt"), previews no longer leak ciphertext, reactions are real (`message_reactions`, SQL 0003) · avatar URLs preserve subpaths and the photo gate computes the real reveal tier (SQL 0004 repairs flattened paths) · wallet moves always write ledger rows across both ledgers (the gift flow previously moved balances with no rows) · marketplace list deduped at the API · events list filters to upcoming · Like suppressed on already-matched profiles.
+
+## [2.3.155] - 2026-12-22
+
+### Changed
+- **Landing Canon A** (Robert's Dec 22, 2026 ruling) - the per-request `Math.random()` A/B coin flip is removed; `app/page.tsx` renders Variant A directly; `LandingVariantB.tsx` (552 lines, the "Real Connections. Zero Trace." variant with the real-money referral pitch) is deleted from the build. A's bottom CTA now heads with the ruled line "Join FWBer — no friend requests, no rejection" (it previously lived only in B). Footer GitHub link corrected FWBerLLC/fwber → UnitedBeatsLLC/fwber. Verified: 7/7 cold loads on A, zero B markers in the served build.
+
+## [2.3.154] - 2026-12-21
+
+### Fixed
+- **Deletion exemption completed end-to-end** - v2.3.153's allow-lists were intact in the shipped chunks, but a third guard (`ProtectedRoute`'s onboarding branch) bounced not-onboarded — i.e. exactly the DOB-gated — members away from `/settings/account` before DobGate rerouted them. The account page now renders with `requireOnboarding={false}`; the guard's decision is a pure, test-pinned predicate. Live pass 7/7: a DOB-less account reached Danger Zone, wrong password refused, correct password deleted the account through the UI. Robert's Dec 20, 2026 ruling ("a member can always delete their account") is closed.
+
+## [2.3.153] - 2026-12-21
+
+### Added
+- **Account deletion exempt from the DOB gate** (Robert's Dec 20, 2026 ruling) - both deletion routes (`POST /api/profile/delete`, `POST /api/users/delete`) join the gate's exempt list (the route's own auth + mandatory password confirmation apply in full), and `/settings/account` joins both frontend allow-lists with a "Delete my account" link on `/dob-required`. Scope pinned to exactly that page. (The browser live pass failed on a third guard; completed by 2.3.154.)
+
+## [2.3.152] - 2026-12-21
+
+### Fixed
+- **Avatar Studio provider honesty** - the Studio defaulted to the unavailable 'dalle' provider and its error handlers read the wrong error shape, producing a generic banner. Selection now resolves to the first available provider with unavailable ones labeled "— unavailable", and errors surface the server's verbatim message via `generationErrorMessage`.
+- **Notifications envelope** - `GET /api/notifications` returned a bare array while consumers read `data.notifications`, so the panel was always empty; the route now returns `{ notifications, unread_count }`. Verified live on a disposable QA account.
+
 ## [2.3.151] - 2026-12-19
 
 ### Added

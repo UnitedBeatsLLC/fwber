@@ -1,13 +1,13 @@
 # Contributing to fwber
 
 ## 🚀 Project Overview
-fwber is a comprehensive social networking platform built with **Laravel 12 (API)** and **Next.js 14 (Frontend)**. We are currently in the **Post-Launch Monitoring & Growth** phase.
+fwber is a consent-first social web app (18+) built with a **TypeScript backend (Express 5 API)** and a **Next.js 16 (Frontend)**. Live in production at https://fwber.online; see `PROJECT_STATUS.md` for current state. (This file previously described a Laravel 12 / Next.js 14 stack — that backend was deleted in April 2026; corrected Dec 29, 2026.)
 
 ## 🛠 Tech Stack
-- **Backend**: Laravel 12, PHP 8.2+, MySQL 8, Redis.
-- **Frontend**: Next.js 14 (App Router), TypeScript, Tailwind CSS, Shadcn UI.
-- **Real-time**: Mercure Hub, WebSocket.
-- **Testing**: PHPUnit (Backend), Cypress (E2E).
+- **Backend**: Node.js 24, Express 5, TypeScript, Prisma ORM, MySQL 8, Redis.
+- **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Shadcn UI.
+- **Real-time**: Socket.io via the apex (`wss://fwber.online/socket.io/`), WebRTC.
+- **Testing**: Jest (backend suites + frontend library tests), Cypress (E2E).
 
 ## 📦 Versioning & Changelog
 **Rule: Every build/task completion must have a new version number.**

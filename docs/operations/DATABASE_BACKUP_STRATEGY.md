@@ -1,3 +1,5 @@
+> **Era note (Dec 29, 2026):** this strategy predates the TypeScript migration; any Laravel/PHP path in it (`storage/logs/laravel.log`, etc.) is dead. The live backup reality is the nightly 03:30 cron (DB + uploads + env + nginx → `/var/backups/fwber/`, 14-day retention) plus the monthly restore drill — see `DEPLOY.md` §0. The MySQL backup/restore substance below remains applicable.
+
 # Database Backup Strategy
 
 **Purpose**: Comprehensive database backup and disaster recovery strategy for FWBER production deployment, covering backup procedures, automation, retention policies, restoration testing, and disaster recovery planning.

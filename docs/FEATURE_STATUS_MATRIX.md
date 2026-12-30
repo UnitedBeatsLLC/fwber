@@ -1,113 +1,70 @@
-# Feature Status Matrix — fwber v0.5.0-beta
+# Feature Status Matrix — FWBer
 
-> **Date:** 2026-03-07  
-> **Purpose:** Honest categorization of every feature's actual maturity level.
+> **Date:** 2026-12-29
+> **Purpose:** Honest categorization of feature maturity, from verified
+> evidence — not from code existence.
+>
+> The previous matrix (March 7, 2026, "v0.5.0-beta") graded the PHP
+> codebase (Sanctum, PHPUnit, Reverb). That codebase was deleted in
+> April 2026; the matrix below replaces it and is graded against the
+> Dec 2026 verification record. It is deliberately shorter than the old
+> one: features without current evidence are marked unverified instead
+> of inheriting a grade.
 
 ## Legend
 
 | Status | Meaning |
 |--------|---------|
-| ✅ **Production** | Tested, deployed, verified working |
-| ⚠️ **Beta** | Code exists and builds, needs real-world verification |
-| 🔬 **Experimental** | Code scaffolded, not verified end-to-end |
-| 📋 **Aspirational** | Claimed in docs but maturity unverified |
+| ✅ **Production** | Deployed and verified working end-to-end |
+| ⚠️ **Beta** | Deployed; works, with known defects or partial verification |
+| 🔬 **Built, not live** | Code complete on main; not deployed |
+| 📋 **Unverified** | Exists in code/UI; no current end-to-end evidence |
+| ⛔ **Broken / held** | Verified broken, or blocked on a ruling |
 
----
-
-## Core Dating Loop
-
-| Feature | Status | Evidence |
-|---------|--------|----------|
-| User Registration | ✅ Production | PHPUnit tests passing, Sanctum auth |
-| Login / Logout | ✅ Production | PHPUnit tests, CSRF protection |
-| Onboarding Wizard | ⚠️ Beta | Controller + frontend exist, E2E test exists |
-| Profile CRUD | ✅ Production | PHPUnit tests passing |
-| AI Avatar Generation | ⚠️ Beta | Service exists, requires API key (Replicate/DALL-E) |
-| Local Pulse Feed | ⚠️ Beta | Controller + tests exist, needs production verification |
-| Proximity Artifacts | ⚠️ Beta | CRUD + TTL + flagging tested in PHPUnit |
-| Match Discovery | ⚠️ Beta | `AIMatchingService` with SQL-based scoring |
-| Match Authorization | ⚠️ Beta | Controller + tests exist |
-| Direct Messaging (Text) | ⚠️ Beta | Controller exists, needs WebSocket verification |
-| Direct Messaging (Audio) | ⚠️ Beta | `AudioRecorder` component, upload service |
-
-## Privacy & Security
+## Core loop
 
 | Feature | Status | Evidence |
 |---------|--------|----------|
-| Location Fuzzing | ⚠️ Beta | `GeolocationService` exists |
-| Ghost Mode (Incognito) | ⚠️ Beta | Toggle in settings, backend filter |
-| Account Deletion | ⚠️ Beta | `ProfileController::destroy` + tests |
-| Data Export (GDPR) | ⚠️ Beta | `ProfileController::export` + tests |
-| Content Flagging | ⚠️ Beta | Flag escalation system tested |
-| Rate Limiting | ✅ Production | Laravel middleware configured |
-| CSRF Protection | ✅ Production | Standard Laravel implementation |
-| 2FA (TOTP) | ⚠️ Beta | Controller exists, E2E pending |
+| Registration + 18+ DOB gate | ✅ Production | Gate browser pass 6/6 (Dec 18, 2026); under-18 refused verbatim; DOB immutable (409) |
+| Account deletion (incl. DOB-gated accounts) | ✅ Production | Live pass 7/7 (Dec 21, 2026); creator-deletion fix + token revocation (v2.3.163) |
+| Discovery / matching | ⚠️ Beta | Two-account validation (Dec 23, 2026): pair found both directions, canonical score 99. Known defect: pool truncation (`limit × 5`) can hide newest accounts |
+| Like → mutual match | ✅ Production | Verified both directions, Dec 23, 2026 |
+| Messaging (E2EE) + reactions | ✅ Production | Verified readable both accounts (v2.3.156/157); reactions persist via REST history; no live socket reaction broadcast |
+| Who Likes You | ⚠️ Beta | Shows name + blurred photo pre-match ("Upgrade to see"); the lock's exact shape is Robert's open A5 ruling |
+| Photo reveal (tiered) | ✅ Production | Message-count-based unlock verified; copy states the real requirement (v2.3.157) |
+| Friends / Add Friend | ⛔ **Broken / held** | Add Friend fails on every request; `/friends` empty against live matches (Dec 23, 2026). Contradicts Pillar 5; ruling open |
+| Groups | ✅ Production | Create/join/post verified two-account, Dec 23, 2026. Group *matching* candidates scored 0% (uninvestigated) |
+| Multi-party relationship units (Stage 1) | ✅ Production | Live pass 5/5 (Dec 24, 2026): form/decline-traceless/pause/withdraw/DOB gate |
+| Multi-party Stage 2 (party discovery) / Stage 3 (psych-AI) | 📋 Designed only | Design of record exists; not built; go-ahead is Robert's |
 
-## Real-Time & Communication
-
-| Feature | Status | Evidence |
-|---------|--------|----------|
-| WebSocket (Reverb) | ⚠️ Beta | Configured, needs production testing |
-| Push Notifications | ⚠️ Beta | Service worker exists (`sw-push.js`) |
-| Video Chat (WebRTC) | 🔬 Experimental | `VideoCallModal` exists, untested peer connections |
-| Voice/Audio Rooms | 🔬 Experimental | SFU topology scaffolded (v0.3.38) |
-| Proximity Chatrooms | ⚠️ Beta | Controller + tests exist |
-
-## AI Features
+## Identity, avatars, media
 
 | Feature | Status | Evidence |
 |---------|--------|----------|
-| AI Profile Roast | ⚠️ Beta | `AiWingmanService::roastProfile` + tests |
-| AI Vibe Check | ⚠️ Beta | `AiWingmanService::checkVibe` + tests |
-| AI Conversation Coach | ⚠️ Beta | Backend tests passing |
-| AI Content Generation | ⚠️ Beta | `LlmManager` abstraction (OpenAI/Gemini/Claude) |
-| AI Matching Recommendations | ⚠️ Beta | SQL keyword matching (not vector embeddings) |
+| Avatar generation (Phase 0 job spine) | ✅ Production | Consent → queue → generation → gallery verified Dec 19–23, 2026; only the local studio generates (cloud providers uncredentialed) |
+| Avatar Phase 1 (screening, review hold, mirroring, `ai` typing) | 🔬 Built, not live | On main; SQL 0002 unapplied; metering dormant (R2 unruled) |
+| Photo verification | ⛔ **Theater** | Moderation driver reports `mock`; verification auto-approves at similarity 1.0. Do not cite as a safety control |
+| Local Media Vault | ⚠️ Beta | Live at `/settings/vault` since v2.3.150; browser-local IndexedDB by design (not server-canonical) |
+| Photos / uploads | ⚠️ Beta | Grid/CORP class fixed (v2.3.158–161); the platform's historical photo store is mostly hot-linked external URLs |
 
-## Economy & Monetization
-
-| Feature | Status | Evidence |
-|---------|--------|----------|
-| FWB Token System | ⚠️ Beta | Internal token balance + transactions |
-| Solana Wallet Bridge | 🔬 Experimental | `@solana/web3.js` integrated, untested |
-| Token-Gated Chatrooms | 🔬 Experimental | Controller exists, needs payment verification |
-| Token-Gated Events | 🔬 Experimental | `TokenDistributionService` exists |
-| Stripe Payments | 🔬 Experimental | `StripePaymentGateway` wired, needs live testing |
-| Pay-to-Unlock Photos | 🔬 Experimental | `PhotoUnlock` model exists |
-
-## Social & Viral
+## Economy
 
 | Feature | Status | Evidence |
 |---------|--------|----------|
-| Friend System | ⚠️ Beta | Controller + tests exist |
-| Groups | ⚠️ Beta | Controller exists |
-| Events | ⚠️ Beta | Controller + tests exist |
-| Vouch System | ⚠️ Beta | Leaderboard component exists |
-| Referral System | ⚠️ Beta | `MatchMakerService` exists |
-| Viral Content Sharing | ⚠️ Beta | `ViralContentController` + share pages |
+| Wallet + token ledger | ✅ Production | Ledger integrity fixed and proven live (v2.3.156): every move writes rows in both ledgers |
+| Gifts | ✅ Production | Send/receive/history verified two-account, Dec 23, 2026 |
+| Premium ($19.99/mo) | ⚠️ Beta | Page + Stripe/FWB purchase paths load (nothing purchased in validation); Gold enforcement largely absent (A2 ruling open) |
+| Stripe webhook crediting | ⛔ **Broken** | Flat 100 tokens per checkout regardless of price (open since Nov 16, 2026) |
+| Quests / achievements / referrals / council | ✅ Production | Exercised in the Dec 23, 2026 validation; council voting power = wallet balance (v2.3.157) |
+| Marketplace | ⚠️ Beta | Works; duplicate DB rows remain (API dedupes); seed images are dead external URLs |
 
-## Infrastructure
+## Platform
 
 | Feature | Status | Evidence |
 |---------|--------|----------|
-| Docker (Dev) | ⚠️ Beta | `docker-compose.dev.yml` exists |
-| Docker (Prod) | 🔬 Experimental | `docker-compose.prod.yml` exists, untested |
-| Kubernetes Manifests | 🔬 Experimental | Full suite in `kubernetes/`, untested |
-| CI (GitHub Actions) | ✅ Production | Backend tests + frontend build |
-| PWA | ⚠️ Beta | Manifest + service worker exist |
-
-## Unverified / Aspirational
-
-| Feature | Status | Notes |
-|---------|--------|-------|
-| ZK Proximity Proofs | 📋 Aspirational | Code added v0.3.44, zero end-to-end verification |
-| ActivityPub Federation | 📋 Aspirational | Endpoints scaffolded v0.3.47, no federated tests |
-| Rust Geo-Screener | 📋 Aspirational | Separate binary in `fwber-geo/`, no integration tests |
-| React Native App | 📋 Aspirational | Expo shell v0.3.48, no device testing |
-| Multi-Region Edge | 📋 Aspirational | Middleware added v0.3.49, no CDN deployment |
-| Burner Communication | 📋 Aspirational | QR relay scaffolded v0.3.39, no E2E test |
-| Evolving AI Avatars | 📋 Aspirational | Emotion states added v0.3.45, untested |
-| Face Blur (Video) | 📋 Aspirational | `face-api.js` integration, no browser testing |
-
----
-
-*This matrix is the honest assessment. Features move from Aspirational → Experimental → Beta → Production only with test evidence.*
+| Landing (Variant A) | ✅ Production | Sole canon since v2.3.155; 7/7 cold loads. Title/meta crawler treatment is a HELD ruling item — see `TODO.md` |
+| Realtime (Socket.io) | ⚠️ Beta | Handshake proven per deploy; intermittent "Reconnecting…" in real sessions since Dec 9, 2026, never root-caused |
+| Federation (ActivityPub/WebFinger) | 📋 Unverified | Backend implemented; no current end-to-end evidence. WebFinger still advertises the old `FWBerLLC/fwber` repo URL (open question) |
+| Geo service | ⚪ Running, unused | Zero callers; Nearby is Postgres SQL. Retirement is the domain program's call |
+| Mobile app | 📋 Unverified | Expo WebView shell in-repo; no current store/verification record |
+| TOTP 2FA | ✅ Production | Enforced at login (v2.3.93, ratified in Robert's v2.3.92–96 decisions) |

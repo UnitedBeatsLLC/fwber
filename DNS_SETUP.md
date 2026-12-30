@@ -1,3 +1,5 @@
+> ⚠️ **SUPERSEDED — historical document.** These records were written for management through the Vercel dashboard. fwber.online's DNS has been managed at Cloudflare since the Dec 17–18, 2026 migration, and the frontend is not hosted on Vercel. Verify any record against Cloudflare before acting on this file. Kept for provenance only. Current state: root `PROJECT_STATUS.md`, `HANDOFF.md`, `docs/PROJECT_STRUCTURE.md`.
+
 # DNS Records for fwber.online Email Delivery
 
 These DNS records must be added through **Vercel Dashboard → fwber.online → Settings → DNS**.
