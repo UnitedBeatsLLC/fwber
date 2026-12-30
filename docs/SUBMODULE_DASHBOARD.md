@@ -7,11 +7,11 @@
 
 ## 1. Repository & Submodule Topology
 
-`fwber` is a unified multi-package monorepo (no nested `.gitmodules` inside `fwber`). When checked out inside the operator's parent superproject (`C:\Users\hyper\workspace`), `fwber` itself is tracked as a git submodule pointing to `github.com/FWBerLLC/fwber`.
+`fwber` is a unified multi-package monorepo (no nested `.gitmodules` inside `fwber`). When checked out inside the operator's parent superproject (`C:\Users\hyper\workspace`), `fwber` itself is tracked as a git submodule pointing to `github.com/UnitedBeatsLLC/fwber`.
 
 | # | Component | Path | Kind | Version | Stack / Runtime | Remote / Origin | Status |
 |---|-----------|------|------|---------|-----------------|-----------------|--------|
-| 1 | **Root Monorepo** | `.` | Git Root (Submodule in parent workspace) | `2.3.128` | Unified orchestrator (`tray.bat`, `build.bat`, `start.bat`, `tools/check_api_contracts.py`), docs, ops & CI | `https://github.com/FWBerLLC/fwber.git` (redirected from `https://github.com/robertpelloni/fwber.git`); legacy upstream `git@github.com:fwber-code/fwber.git` | ✅ Active (`main`, 10 local personal branches synced) |
+| 1 | **Root Monorepo** | `.` | Git Root (Submodule in parent workspace) | `2.3.128` | Unified orchestrator (`tray.bat`, `build.bat`, `start.bat`, `tools/check_api_contracts.py`), docs, ops & CI | `https://github.com/UnitedBeatsLLC/fwber.git` (redirected from `https://github.com/robertpelloni/fwber.git`); legacy upstream `git@github.com:fwber-code/fwber.git` | ✅ Active (`main`, 10 local personal branches synced) |
 | 2 | **Backend API & WS** | `fwber-backend-ts/` | Workspace Package | `2.3.128` | Node.js ESM, Express 5, TypeScript 6, Prisma 6, Socket.io 4, 92 mounted prefixes (`144/144` verified contracts), Ollama + Cloud LLMs | *(monorepo)* | ✅ Active, port `4003` (PM2) |
 | 3 | **Web Frontend** | `fwber-frontend/` | Workspace Package | `2.3.128` | Next.js `16.4.3` (`.standalone-live` zero-downtime swap), React `19.3.1`, TailwindCSS, Solana Wallet Adapter, Sentry | *(monorepo)* | ✅ Active, port `3000` (PM2) |
 | 4 | **Geo Screener** | `fwber-geo/` | Rust Crate | `2.3.98` (`include_str!("../../VERSION")`) | Rust `2024` edition, Actix-Web `4.13`, `h3o` hexagonal spatial index, `dashmap` | *(monorepo)* | ✅ Active, port `8081` (`systemd`) |
@@ -61,7 +61,7 @@
 
 ## 5. Branch Reconciliation Matrix (Verified `2026-11-15`, `v2.3.98`)
 
-All active local and `origin/*` (`FWBerLLC/fwber` / `robertpelloni/fwber`) feature branches are **100% merged into `main`** (`0` unmerged commits remaining). Branch refs are preserved non-destructively per operator policy.
+All active local and `origin/*` (`UnitedBeatsLLC/fwber` / `robertpelloni/fwber`) feature branches are **100% merged into `main`** (`0` unmerged commits remaining). Branch refs are preserved non-destructively per operator policy.
 
 | Branch / Ref | Tip Commit | Unmerged Into `main` | Disposition |
 |--------------|------------|----------------------|-------------|
