@@ -59,8 +59,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://fwber.online'),
   title: 'fwber.online - Social Network - Join the Revolution in Social Networking',
-  description:
-    'Social Network - Friends, Dating, Connect, Ads, Groups, Fun, Love, and More! Sign up now to get 50 Tokens for AI Avatars and 3 Days of Gold Premium! fwber is the definitive privacy-first social network for dating, friends, and lifestyle matching.',
+  description: 'FWBer — an 18+ consent-first social web app',
   keywords: [
     'dating',
     'matching',
