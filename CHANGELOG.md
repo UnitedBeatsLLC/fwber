@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.170] - 2026-12-31
+
+### Fixed
+- **Wingman empty-prompt bug (found by the v2.3.169 live verification).** On the box, the wingman `generateText` chain has exactly one live provider: the .env cloud keys are empty/absent (NVIDIA + OPENAI present-but-empty, OPENROUTER absent), so the cloud clients are null and only local Ollama (gemma-4-heretic) answers. Its 30s abort cap fired during verification job 9 (the day's only `[AI]` log line: "Local LLM failed: Request was aborted.") — the warm best case for the same call is ~15s on the shared 2-vCPU box, so the cap has no headroom under load — and `generateText` resolved `''`, which the avatar job then stored and proceeded on: the Stage 5 prompt screen vacuously "passed" an empty string and the local studio generated from trait defaults, with nothing in the job record showing the prompt build had failed. Fixes (main 244f64ec, cherry-picked as 910efba0): (1) `AvatarGenerationService` — an empty built prompt now fails VISIBLY through the existing machinery (`failed_retryable` with backoff + recorded `last_error`, or dead-letter at the attempt budget); it is never screened and never generated from. (2) `generateText` — a provider answering 200 with empty content now logs and falls through to the next provider instead of silently returning `''`; total chain failure logs an error line. (3) `generateAvatarPrompt` (async worker path only) — local timeout raised to 90s and maxTokens lowered to 400 for headroom; synchronous wingman routes keep their existing defaults. Pins: 2 service tests (empty prompt → failed_retryable / dead_lettered, no provider call, no photo) + 2 chain tests (empty-content fallthrough; `''` only when every provider failed/answered empty) — all 4 fail pre-fix. Backend gates at the cut: 89 suites / 807 tests, tsc clean (main line: 90 / 839).
+
 ## [2.3.169] - 2026-12-30
 
 ### Added

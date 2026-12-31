@@ -1,6 +1,6 @@
 # MEMORY.md — fwber Internal Architectural Observations
 
-## Current Version: 2.3.169 "Avatar Phase 1 ships (safety/storage/review pipeline, SQL 0002, AI photo_type backfill; metering dormant) + R2 discovery pool fix — full eligible pool scored before pagination"
+## Current Version: 2.3.170 "Wingman empty-prompt fix — an empty built prompt fails visibly (failed_retryable/dead-letter) instead of silently proceeding; generateText falls through on empty provider content; avatar prompt path gets 90s local headroom"
 
 **Last Updated:** 2026-12-10
 

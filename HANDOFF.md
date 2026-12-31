@@ -1,3 +1,11 @@
+## Session 2026-12-31 (FWBer main) - v2.3.170: wingman empty-prompt fix
+
+**What shipped**
+- **Bounded fix under Robert's Dec 31 blanket improve/fix directive** (via main): the v2.3.169 live verification found avatar prompt construction silently running on EMPTY prompts on the box (job 9's `prompt_text` was `''`), which also left the minor-prompt hard-block live leg unprovable. Diagnosis + fix + live verification evidence: `~/workspace/fwber-work/mining/wingman-prompt-fix-2026-12-31/report.md`.
+- **Root cause (proven on the box):** the wingman `generateText` chain's only live provider on the box is local Ollama — the .env cloud keys are empty/absent (NVIDIA + OPENAI present-but-empty, OPENROUTER absent), so the cloud clients are null; the Dec 30–31 MiMo rotation is not in this path. Job 9's local attempt hit ai-local's 30s abort cap under deploy-window load (warm best case ~15s — no headroom), `generateText` resolved `''`, and the job proceeded on it: the prompt screen vacuously passed an empty string and the local studio generated from trait defaults.
+- **Fix** (main 244f64ec → cherry-pick 910efba0): empty built prompt fails visibly (`failed_retryable` + recorded `last_error`, or dead-letter at budget); `generateText` falls through on empty provider content and logs total chain failure; `generateAvatarPrompt` gets 90s local timeout + 400 maxTokens (async path only). 4 new pins, all fail pre-fix.
+- **Deploy:** backend-only (no schema change → no prisma generate; no frontend change → no frontend swap). Rollback tag `rollback/pre-deploy-v23170-4613fe1c`; npm ci with `--replace-registry-host=always` + install-scripts approval (npm 12 discipline from the 169 window); backend restart last; pm2 save.
+
 ## Session 2026-12-30 (FWBer main) - v2.3.169: Avatar Phase 1 (the 167 payload) + R2 discovery pool fix
 
 **What shipped**
