@@ -506,6 +506,47 @@ export async function processClaimedJob(job: any, workerId: string) {
       data: { prompt_text: prompt },
     });
 
+    // An empty prompt means every AI text provider failed or timed out
+    // (generateText resolves '' on total failure). NEVER proceed on it:
+    // the prompt screen would vacuously "pass" an empty string and the
+    // provider would generate from trait defaults, with nothing in the
+    // job record showing the prompt build failed (the v2.3.169 live
+    // verification found exactly this on the box). Fail visibly through
+    // the same retry/dead-letter machinery as a chain failure.
+    if (!prompt || !prompt.trim()) {
+      const promptError =
+        'AI prompt builder returned an empty prompt (every text provider failed or timed out).';
+      console.error(`[AvatarJobs] job ${jobId}: ${promptError}`);
+      if (job.attempts >= MAX_JOB_ATTEMPTS) {
+        await deadLetter({ ...job, attempts: job.attempts }, promptError);
+        await prisma.user_profiles.updateMany({
+          where: { user_id: userId },
+          data: { avatar_status: 'failed' },
+        });
+      } else {
+        const backoff = RETRY_BACKOFF_MS[Math.min(job.attempts - 1, RETRY_BACKOFF_MS.length - 1)] ?? 30_000;
+        await prisma.avatar_generation_jobs.update({
+          where: { id: jobId },
+          data: {
+            status: 'failed_retryable',
+            last_error: promptError,
+            next_attempt_at: new Date(Date.now() + backoff),
+            user_message:
+              'Generation hit a temporary problem with the AI providers. It will retry automatically — you can leave this page.',
+            claimed_by: null,
+            claim_expires_at: null,
+            heartbeat_at: null,
+          },
+        });
+        await AutonomousService.logAction('avatar.job.failed_retryable', 'Failed', {
+          job_id: Number(jobId),
+          attempts: job.attempts,
+          error: promptError,
+        });
+      }
+      return;
+    }
+
     // Stage 5, point 1 — prompt screen at queue admission. A blocked
     // prompt is terminal: no provider is called and the job is never
     // retried (retrying a blocked generation would be a policy bypass).

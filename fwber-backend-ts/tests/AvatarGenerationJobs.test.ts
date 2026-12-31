@@ -898,6 +898,51 @@ describe('Phase 1 — held output and the review gate (Stages 7+8)', () => {
   });
 });
 
+describe('empty prompt build (v2.3.170 — silent-empty regression)', () => {
+  it('an empty built prompt fails visibly as failed_retryable — never screened, never generated from', async () => {
+    seedUser('1990-06-15');
+    const wingman = (await import('../src/lib/wingman-ai.js')) as any;
+    wingman.generateAvatarPrompt.mockResolvedValueOnce('');
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    await service.processClaimedJob(claimed, 'w1');
+
+    const row = jobRow(job.id);
+    expect(row.status).toBe('failed_retryable');
+    expect(row.last_error).toMatch(/empty prompt/i);
+    expect(row.next_attempt_at.getTime()).toBeGreaterThan(Date.now());
+    expect(row.user_message).toContain('retry automatically');
+    // The vacuous pass is gone: no provider ran, no photo exists, and the
+    // safety screen never recorded a verdict on the empty string.
+    expect(mockLocalSynthesize).not.toHaveBeenCalled();
+    expect(stores.photos).toHaveLength(0);
+    expect(row.safety_verdict ?? null).toBeNull();
+  });
+
+  it('an empty built prompt at the attempt budget dead-letters with the failure preserved', async () => {
+    seedUser('1990-06-15');
+    const wingman = (await import('../src/lib/wingman-ai.js')) as any;
+    wingman.generateAvatarPrompt.mockResolvedValueOnce('   ');
+    const { job } = await service.createJob(501n, {
+      mode: 'traits',
+      consent: TRAITS_CONSENT,
+    });
+    const claimed = await service.claimNextJob('w1');
+    (claimed as any).attempts = service.MAX_JOB_ATTEMPTS;
+    await service.processClaimedJob(claimed, 'w1');
+
+    const row = jobRow(job.id);
+    expect(row.status).toBe('dead_lettered');
+    expect(stores.failed_jobs).toHaveLength(1);
+    expect(stores.failed_jobs[0].exception).toMatch(/empty prompt/i);
+    expect(mockLocalSynthesize).not.toHaveBeenCalled();
+    expect(stores.photos).toHaveLength(0);
+  });
+});
+
 describe('Phase 1 — Stage 5 safety (prompt screen, provider checkers, R5 hold)', () => {
   it('a minor-referencing prompt is blocked before any provider is called', async () => {
     seedUser('1990-06-15');
