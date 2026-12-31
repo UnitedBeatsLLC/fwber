@@ -108,16 +108,35 @@ function markProviderFailed(name: string): void {
   providerFailures.set(name, Date.now());
 }
 
-export async function generateText(system: string, user: string, temperature = 0.9): Promise<string> {
+export interface GenerateTextOptions {
+  /**
+   * Timeout for the LOCAL (Ollama) attempts. Default: ai-local's 30s.
+   * Async callers with no proxy in the path (e.g. the avatar job worker)
+   * should pass a larger value — the shared 1B model on a busy box can
+   * exceed 30s generating a long completion, and with the cloud keys
+   * unset the local model is the ONLY provider in the chain.
+   */
+  localTimeoutMs?: number;
+  /** Max completion tokens per provider call. Default 800. */
+  maxTokens?: number;
+}
+
+export async function generateText(system: string, user: string, temperature = 0.9, opts: GenerateTextOptions = {}): Promise<string> {
   const TIMEOUT_MS = 10000; // 10 second overall timeout
   const NVIDIA_TIMEOUT = 5000; // NVIDIA free tier is slow, shorter timeout
+  const maxTokens = opts.maxTokens ?? 800;
+  const localOpts = {
+    temperature,
+    maxTokens,
+    ...(opts.localTimeoutMs !== undefined ? { timeoutMs: opts.localTimeoutMs } : {}),
+  };
 
   // 0. Optional: local model first (AI_PREFER_LOCAL=true) — zero-cost/privacy
   //    mode using the shared on-box Ollama service (see ai-local.ts).
   let localTried = false;
   if (process.env.AI_PREFER_LOCAL === 'true' && isLocalLlmConfigured()) {
     localTried = true;
-    const local = await localChatCompletion(system, user, { temperature });
+    const local = await localChatCompletion(system, user, localOpts);
     if (local) return local;
   }
 
@@ -131,9 +150,14 @@ export async function generateText(system: string, user: string, temperature = 0
           { role: 'user', content: user },
         ],
         temperature,
-        max_tokens: 800,
+        max_tokens: maxTokens,
       }), NVIDIA_TIMEOUT, 'NVIDIA');
-      return resp.choices[0]?.message?.content?.trim() || '';
+      const content = resp.choices[0]?.message?.content?.trim() || '';
+      if (content) return content;
+      // A 200 with empty content is a failure, not an answer: keep
+      // falling down the chain instead of silently returning ''.
+      console.error('[AI] NVIDIA NIM returned empty content, falling back...');
+      markProviderFailed('nvidia');
     } catch (err: any) {
       console.error('[AI] NVIDIA NIM failed, falling back...', err.message);
       markProviderFailed('nvidia');
@@ -150,9 +174,12 @@ export async function generateText(system: string, user: string, temperature = 0
           { role: 'user', content: user },
         ],
         temperature,
-        max_tokens: 800,
+        max_tokens: maxTokens,
       }), TIMEOUT_MS, 'OpenRouter');
-      return resp.choices[0]?.message?.content?.trim() || '';
+      const content = resp.choices[0]?.message?.content?.trim() || '';
+      if (content) return content;
+      console.error('[AI] OpenRouter returned empty content, falling back...');
+      markProviderFailed('openrouter');
     } catch (err: any) {
       console.error('[AI] OpenRouter failed, falling back...', err.message);
       markProviderFailed('openrouter');
@@ -169,9 +196,12 @@ export async function generateText(system: string, user: string, temperature = 0
           { role: 'user', content: user },
         ],
         temperature,
-        max_tokens: 800,
+        max_tokens: maxTokens,
       }), TIMEOUT_MS, 'OpenAI');
-      return resp.choices[0]?.message?.content?.trim() || '';
+      const content = resp.choices[0]?.message?.content?.trim() || '';
+      if (content) return content;
+      console.error('[AI] Legacy OpenAI returned empty content.');
+      markProviderFailed('openai');
     } catch (err: any) {
       console.error('[AI] Legacy OpenAI failed.', err.message);
       markProviderFailed('openai');
@@ -184,10 +214,14 @@ export async function generateText(system: string, user: string, temperature = 0
   //    doubled worst-case latency past the nginx 60s proxy timeout (504s
   //    on /wingman/compatibility while /wingman/fortune squeaked by at 29s).
   if (!localTried && isLocalLlmConfigured()) {
-    const local = await localChatCompletion(system, user, { temperature });
+    const local = await localChatCompletion(system, user, localOpts);
     if (local) return local;
   }
 
+  // Total failure is a loud event, never a silent '': callers that treat
+  // '' as "proceed with nothing" (the avatar prompt path did) otherwise
+  // hide a full provider outage behind a vacuous success.
+  console.error('[AI] generateText: every provider failed or returned empty content; returning empty string.');
   return '';
 }
 
@@ -369,7 +403,13 @@ Physical Attributes:
 The avatar should reflect their current emotion in their expression and the lighting/atmosphere of the image.
 Create a professional, attractive avatar prompt.`;
 
-  return generateText(system, userPrompt, 0.7);
+  // Avatar jobs run in the async worker — no nginx proxy timeout in the
+  // path — so the local model gets real headroom (90s): on the box it is
+  // the only configured provider, and its 30s default cap aborted the
+  // v2.3.169 verification job when the shared box was busy. 400 tokens is
+  // ~2.5x a typical built prompt and roughly halves worst-case local
+  // generation time versus the 800 default.
+  return generateText(system, userPrompt, 0.7, { localTimeoutMs: 90000, maxTokens: 400 });
 }
 
 export async function generateAvatarImage(userId: bigint, style = 'realistic'): Promise<string> {
